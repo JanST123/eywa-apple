@@ -36,6 +36,8 @@ targets:
     dependencies:
       - package: MatrixRustSDK
         product: MatrixRustSDK
+      - target: EywaNotificationService_${platform}
+        embed: true
     entitlements:
       path: EywaApp/SupportingFiles/Eywa.entitlements
       properties:
@@ -43,6 +45,9 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.device.audio-input: true
+        com.apple.security.application-groups:
+          - group.chat.eywa.app
+        aps-environment: development
     info:
       path: EywaApp/SupportingFiles/Info.plist
       properties:
@@ -59,3 +64,37 @@ targets:
         ENABLE_PREVIEWS: YES
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
+
+  EywaNotificationService:
+    type: app-extension
+    platform: [macOS, iOS]
+    sources:
+      - path: EywaNotificationService
+      - path: EywaApp/Sources/Shared/SharedAppConfig.swift
+      - path: EywaApp/Sources/Services/KeychainStore.swift
+    dependencies:
+      - package: MatrixRustSDK
+        product: MatrixRustSDK
+    entitlements:
+      path: EywaNotificationService/EywaNotificationService.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups:
+          - group.chat.eywa.app
+    info:
+      path: EywaNotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: "EywaNotificationService"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_NAME: "EywaNotificationService"
+        PRODUCT_BUNDLE_IDENTIFIER: "chat.eywa.app.NotificationService"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES

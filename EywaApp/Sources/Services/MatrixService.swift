@@ -117,13 +117,11 @@ final class MatrixService {
     // MARK: - Storage Paths
 
     private var baseDataDirectory: URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return appSupport.appendingPathComponent("EywaMatrix/data", isDirectory: true)
+        SharedAppConfig.dataDirectory
     }
 
     private var baseCacheDirectory: URL {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        return caches.appendingPathComponent("EywaMatrix/cache", isDirectory: true)
+        SharedAppConfig.cacheDirectory
     }
 
     private var mediaTempDirectory: URL {
@@ -151,6 +149,7 @@ final class MatrixService {
         return try await ClientBuilder()
             .serverNameOrHomeserverUrl(serverNameOrUrl: normalized)
             .sessionPaths(dataPath: baseDataDirectory.path, cachePath: baseCacheDirectory.path)
+            .crossProcessLockConfig(crossProcessLockConfig: .multiProcess(holderName: "eywa-app"))
             .slidingSyncVersionBuilder(versionBuilder: .discover)
             .roomKeyRecipientStrategy(strategy: .allDevices)
             .decryptionSettings(
@@ -238,6 +237,11 @@ final class MatrixService {
 
     func signOut() async {
         let currentClient = self.client
+        if let pushkey = PushNotificationManager.shared.pushTokenBase64, let currentClient {
+            try? await currentClient.deletePusher(
+                identifiers: PusherIdentifiers(pushkey: pushkey, appId: SharedAppConfig.pushAppID)
+            )
+        }
         await stopEverything()
         if let currentClient {
             try? await currentClient.logout()
@@ -247,6 +251,33 @@ final class MatrixService {
         self.client = nil
         self.currentUserID = ""
         self.currentDeviceID = ""
+    }
+
+    // MARK: - Push Notifications (Sygnal / APNs)
+
+    func registerPushToken(_ pushkeyBase64: String) async throws {
+        guard let client else { throw MatrixServiceError.notSignedIn }
+        let identifiers = PusherIdentifiers(
+            pushkey: pushkeyBase64,
+            appId: SharedAppConfig.pushAppID
+        )
+        let defaultPayload = #"{"aps":{"mutable-content":1,"sound":"default"}}"#
+        let kind = PusherKind.http(
+            data: HttpPusherData(
+                url: SharedAppConfig.pushGatewayURL,
+                format: .eventIdOnly,
+                defaultPayload: defaultPayload
+            )
+        )
+        try await client.setPusher(
+            identifiers: identifiers,
+            kind: kind,
+            appDisplayName: "Eywa!",
+            deviceDisplayName: Self.defaultDeviceDisplayName(),
+            profileTag: nil,
+            lang: "de",
+            append: false
+        )
     }
 
     private func stopEverything() async {

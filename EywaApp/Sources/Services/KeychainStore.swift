@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-struct StoredSession: Codable, Sendable, Equatable {
+nonisolated struct StoredSession: Codable, Sendable, Equatable {
     let homeserverURL: String
     let userID: String
     let deviceID: String
@@ -11,7 +11,7 @@ struct StoredSession: Codable, Sendable, Equatable {
     let slidingSyncVersion: String?
 }
 
-enum KeychainError: LocalizedError {
+nonisolated enum KeychainError: LocalizedError {
     case encodingFailed
     case decodingFailed
     case unhandledStatus(OSStatus)
@@ -28,11 +28,11 @@ enum KeychainError: LocalizedError {
     }
 }
 
-final class KeychainStore: Sendable {
+nonisolated final class KeychainStore: Sendable {
     private let service: String
     private let account = "primary-matrix-session"
 
-    init(service: String = Bundle.main.bundleIdentifier ?? "chat.eywa.app") {
+    init(service: String = SharedAppConfig.keychainService) {
         self.service = service
     }
 

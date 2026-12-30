@@ -25,6 +25,24 @@ struct SettingsView: View {
                     Text("Standardmäßig blendet Eywa! erwartete Hinweise der WhatsApp-Bridge (@whatsappbot:eywa.chat) und des Eywa Child Safety Observer aus. Echte Sicherheitswarnungen bleiben immer sichtbar.")
                 }
 
+                Section("Benachrichtigungen (APNs)") {
+                    let push = PushNotificationManager.shared
+                    LabeledContent("Push-Gateway", value: "push.eywa.chat")
+                    LabeledContent("App-ID", value: SharedAppConfig.pushAppID)
+                    LabeledContent(
+                        "Status",
+                        value: push.pushTokenBase64 != nil ? "Registriert" : "Ausstehend"
+                    )
+                    if let error = push.lastRegistrationError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    Button("Push neu registrieren") {
+                        push.requestAuthorizationAndRegister()
+                    }
+                }
+
                 Section {
                     HStack(spacing: 12) {
                         EywaLogoView(size: 40)

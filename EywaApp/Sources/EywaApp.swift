@@ -2,6 +2,11 @@ import SwiftUI
 
 @main
 struct EywaApp: App {
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor(EywaAppDelegate.self) private var appDelegate
+    #else
+    @UIApplicationDelegateAdaptor(EywaAppDelegate.self) private var appDelegate
+    #endif
     @State private var appState = AppState()
 
     var body: some Scene {

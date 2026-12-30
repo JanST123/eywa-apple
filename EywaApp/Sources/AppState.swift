@@ -110,6 +110,32 @@ final class AppState {
             guard let self, self.selectedRoomID == roomID else { return }
             self.typingUsers = names
         }
+
+        let push = PushNotificationManager.shared
+        push.onPushTokenReceived = { [weak self] token in
+            guard let self, self.isSignedIn else { return }
+            self.registerPushTokenWithHomeserver(token)
+        }
+        push.onOpenRoomRequested = { [weak self] roomID in
+            self?.selectedRoomID = roomID
+        }
+    }
+
+    func registerPushNotifications() {
+        PushNotificationManager.shared.requestAuthorizationAndRegister()
+        if let existingToken = PushNotificationManager.shared.pushTokenBase64, isSignedIn {
+            registerPushTokenWithHomeserver(existingToken)
+        }
+    }
+
+    private func registerPushTokenWithHomeserver(_ token: String) {
+        Task {
+            do {
+                try await matrixService.registerPushToken(token)
+            } catch {
+                PushNotificationManager.shared.lastRegistrationError = error.localizedDescription
+            }
+        }
     }
 
     // MARK: - Session
@@ -125,6 +151,7 @@ final class AppState {
                 currentDeviceID = matrixService.currentDeviceID
                 homeserverURL = matrixService.currentHomeserverURL
                 isSignedIn = true
+                registerPushNotifications()
             }
         } catch {
             loginError = "Gespeicherte Sitzung konnte nicht wiederhergestellt werden: \(error.localizedDescription)"
@@ -148,6 +175,7 @@ final class AppState {
                 currentDeviceID = matrixService.currentDeviceID
                 homeserverURL = matrixService.currentHomeserverURL
                 isSignedIn = true
+                registerPushNotifications()
             } catch {
                 loginError = "Anmeldung fehlgeschlagen: \(error.localizedDescription)"
             }

@@ -20,7 +20,7 @@ Native **SwiftUI Multiplatform** Matrix client for **macOS** and **iOS**, built 
 ### Phase 2 — Everyday Features
 - [x] Threads
 - [x] Voice messages (recording + Ogg/Opus playback + waveform)
-- [ ] Push notifications (APNs + Notification Service Extension for iOS & macOS — waiting for Bundle ID / APNs key + Sygnal deployment)
+- [x] Push notifications (APNs + Notification Service Extension for iOS & macOS via `push.eywa.chat` / Sygnal)
 - [x] Room management (create rooms, invite/manage members, room details, name/avatar)
 - [x] Local full-text search (`matrix-sdk-search` index + in-chat search)
 - [x] Mention pills (`@user`, `#room`) & Polls
