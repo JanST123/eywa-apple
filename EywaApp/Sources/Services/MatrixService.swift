@@ -404,6 +404,96 @@ final class MatrixService {
         try await room.leave()
     }
 
+    // MARK: - Room Management
+
+    func createRoom(
+        name: String,
+        topic: String?,
+        isDirect: Bool,
+        isEncrypted: Bool,
+        invites: [String]
+    ) async throws -> String {
+        guard let client else { throw MatrixServiceError.notSignedIn }
+        let params = CreateRoomParameters(
+            name: name.isEmpty ? nil : name,
+            topic: topic,
+            isEncrypted: isEncrypted,
+            isDirect: isDirect,
+            visibility: .private,
+            preset: isDirect ? .trustedPrivateChat : .privateChat,
+            invite: invites.isEmpty ? nil : invites
+        )
+        return try await client.createRoom(request: params)
+    }
+
+    func fetchActiveRoomDetails() async throws -> (topic: String?, members: [RoomMemberItem]) {
+        guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
+        let info = try await room.roomInfo()
+        let iterator = try await room.members()
+        var items: [RoomMemberItem] = []
+        while let chunk = iterator.nextChunk(chunkSize: 50), !chunk.isEmpty {
+            for member in chunk {
+                let label: String
+                switch member.membership {
+                case .join: label = "Beigetreten"
+                case .invite: label = "Eingeladen"
+                case .leave: continue
+                case .ban: label = "Gesperrt"
+                case .knock: label = "Anfrage"
+                case .custom(let value): label = value
+                }
+                let isAdmin: Bool
+                switch member.suggestedRoleForPowerLevel {
+                case .creator, .administrator, .moderator:
+                    isAdmin = true
+                default:
+                    isAdmin = false
+                }
+                items.append(
+                    RoomMemberItem(
+                        userID: member.userId,
+                        displayName: member.displayName?.isEmpty == false ? member.displayName! : member.userId,
+                        avatarURL: member.avatarUrl,
+                        membershipLabel: label,
+                        isAdminOrMod: isAdmin
+                    )
+                )
+            }
+        }
+        items.sort { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+        return (info.topic, items)
+    }
+
+    func updateActiveRoomName(_ name: String) async throws {
+        guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
+        try await room.setName(name: name)
+    }
+
+    func updateActiveRoomTopic(_ topic: String) async throws {
+        guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
+        try await room.setTopic(topic: topic)
+    }
+
+    func uploadActiveRoomAvatar(at fileURL: URL) async throws {
+        guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
+        let didAccess = fileURL.startAccessingSecurityScopedResource()
+        defer { if didAccess { fileURL.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: fileURL)
+        let mime = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType ?? "image/jpeg"
+        try await room.uploadAvatar(mimeType: mime, data: data, mediaInfo: nil)
+    }
+
+    func inviteUserToActiveRoom(_ userID: String) async throws {
+        guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
+        try await room.inviteUserById(userId: userID)
+    }
+
+    func leaveActiveRoom() async throws {
+        guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
+        try await room.leave()
+        detachActiveTimeline()
+    }
+
     // MARK: - Room Timeline
 
     func openRoom(roomID: String) async throws {

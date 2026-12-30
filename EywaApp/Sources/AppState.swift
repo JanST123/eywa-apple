@@ -45,6 +45,11 @@ final class AppState {
     var activeThreadRootEvent: TimelineEventItem?
     var threadEntries: [TimelineEntry] = []
 
+    // Active room details
+    var activeRoomTopic: String?
+    var activeRoomMembers: [RoomMemberItem] = []
+    var isLoadingRoomMembers: Bool = false
+
     // Caches
     var avatarCache: [String: Data] = [:]
     var mediaDataCache: [String: Data] = [:]
@@ -348,6 +353,92 @@ final class AppState {
                 try await matrixService.sendVoiceMessage(fileURL: fileURL, duration: duration, waveform: waveform)
             } catch {
                 activeErrorMessage = "Sprachnachricht konnte nicht gesendet werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    // MARK: - Room Management
+
+    func createRoom(name: String, topic: String?, isDirect: Bool, isEncrypted: Bool, invites: [String]) {
+        Task {
+            do {
+                let newRoomID = try await matrixService.createRoom(
+                    name: name,
+                    topic: topic,
+                    isDirect: isDirect,
+                    isEncrypted: isEncrypted,
+                    invites: invites
+                )
+                selectedRoomID = newRoomID
+            } catch {
+                activeErrorMessage = "Chat konnte nicht erstellt werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func loadActiveRoomDetails() {
+        isLoadingRoomMembers = true
+        Task {
+            defer { isLoadingRoomMembers = false }
+            do {
+                let details = try await matrixService.fetchActiveRoomDetails()
+                activeRoomTopic = details.topic
+                activeRoomMembers = details.members
+            } catch {
+                activeErrorMessage = "Chat-Details konnten nicht geladen werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func updateActiveRoomName(_ name: String) {
+        Task {
+            do {
+                try await matrixService.updateActiveRoomName(name)
+            } catch {
+                activeErrorMessage = "Chatname konnte nicht geändert werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func updateActiveRoomTopic(_ topic: String) {
+        Task {
+            do {
+                try await matrixService.updateActiveRoomTopic(topic)
+                activeRoomTopic = topic
+            } catch {
+                activeErrorMessage = "Thema konnte nicht geändert werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func uploadActiveRoomAvatar(at url: URL) {
+        Task {
+            do {
+                try await matrixService.uploadActiveRoomAvatar(at: url)
+            } catch {
+                activeErrorMessage = "Profilbild konnte nicht hochgeladen werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func inviteUserToActiveRoom(_ userID: String) {
+        Task {
+            do {
+                try await matrixService.inviteUserToActiveRoom(userID)
+                loadActiveRoomDetails()
+            } catch {
+                activeErrorMessage = "Einladung fehlgeschlagen: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func leaveActiveRoom() {
+        Task {
+            do {
+                try await matrixService.leaveActiveRoom()
+                selectedRoomID = nil
+            } catch {
+                activeErrorMessage = "Chat konnte nicht verlassen werden: \(error.localizedDescription)"
             }
         }
     }

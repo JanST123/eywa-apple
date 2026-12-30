@@ -9,6 +9,7 @@ struct RoomListView: View {
     @Binding var searchText: String
     let onAcceptInvite: (String) -> Void
     let onDeclineInvite: (String) -> Void
+    let onCreateRoom: () -> Void
     let onOpenSettings: () -> Void
     let onLoadAvatar: (String) -> Void
 
@@ -88,6 +89,12 @@ struct RoomListView: View {
         .searchable(text: $searchText, prompt: "Chats durchsuchen")
         .navigationTitle("Eywa!")
         .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Button(action: onCreateRoom) {
+                    Image(systemName: "square.and.pencil")
+                }
+                .help("Neuer Chat")
+            }
             ToolbarItem(placement: .automatic) {
                 Button {
                     showUnreadOnly.toggle()

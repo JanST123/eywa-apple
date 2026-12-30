@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppState.self) private var appState
     @State private var showSettings = false
+    @State private var showCreateRoom = false
+    @State private var showRoomDetails = false
 
     var body: some View {
         @Bindable var bindableState = appState
@@ -36,6 +38,7 @@ struct ContentView: View {
                         searchText: $bindableState.searchText,
                         onAcceptInvite: { appState.acceptInvite(roomID: $0) },
                         onDeclineInvite: { appState.declineInvite(roomID: $0) },
+                        onCreateRoom: { showCreateRoom = true },
                         onOpenSettings: { showSettings = true },
                         onLoadAvatar: { appState.loadAvatar(mxcURL: $0) }
                     )
@@ -99,6 +102,10 @@ struct ContentView: View {
                             },
                             onLoadAvatar: { mxcURL in
                                 appState.loadAvatar(mxcURL: mxcURL)
+                            },
+                            onOpenRoomDetails: {
+                                appState.loadActiveRoomDetails()
+                                showRoomDetails = true
                             }
                         )
                     } else {
@@ -117,6 +124,35 @@ struct ContentView: View {
                         strictSecurityMode: $bindableState.strictSecurityMode,
                         onSignOut: { appState.signOut() }
                     )
+                }
+                .sheet(isPresented: $showCreateRoom) {
+                    CreateRoomSheet { name, topic, isDirect, isEncrypted, invites in
+                        appState.createRoom(
+                            name: name,
+                            topic: topic,
+                            isDirect: isDirect,
+                            isEncrypted: isEncrypted,
+                            invites: invites
+                        )
+                    }
+                }
+                .sheet(isPresented: $showRoomDetails) {
+                    if let room = appState.selectedRoom {
+                        RoomDetailsView(
+                            room: room,
+                            topic: appState.activeRoomTopic,
+                            roomAvatarData: room.avatarURL.flatMap { appState.avatarCache[$0] },
+                            members: appState.activeRoomMembers,
+                            avatars: appState.avatarCache,
+                            isLoadingMembers: appState.isLoadingRoomMembers,
+                            onUpdateName: { appState.updateActiveRoomName($0) },
+                            onUpdateTopic: { appState.updateActiveRoomTopic($0) },
+                            onUploadAvatar: { appState.uploadActiveRoomAvatar(at: $0) },
+                            onInviteUser: { appState.inviteUserToActiveRoom($0) },
+                            onLeaveRoom: { appState.leaveActiveRoom() },
+                            onLoadAvatar: { appState.loadAvatar(mxcURL: $0) }
+                        )
+                    }
                 }
                 .sheet(
                     item: Binding(

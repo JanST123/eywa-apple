@@ -34,6 +34,7 @@ struct ChatDetailView: View {
     let onMarkRead: () -> Void
     let onRequestMedia: (_ descriptor: MediaDescriptor) -> Void
     let onLoadAvatar: (_ mxcURL: String) -> Void
+    let onOpenRoomDetails: () -> Void
 
     @State private var draftText: String = ""
     @State private var composerMode: ComposerMode = .normal
@@ -59,15 +60,18 @@ struct ChatDetailView: View {
         #endif
         .toolbar {
             ToolbarItem(placement: .automatic) {
-                HStack(spacing: 6) {
-                    if room.isEncrypted {
-                        Image(systemName: "lock.fill")
-                            .font(.caption)
-                            .foregroundStyle(EywaTheme.pink)
-                            .help("Ende-zu-Ende verschlüsselt")
+                Button(action: onOpenRoomDetails) {
+                    HStack(spacing: 6) {
+                        if room.isEncrypted {
+                            Image(systemName: "lock.fill")
+                                .font(.caption)
+                                .foregroundStyle(EywaTheme.pink)
+                        }
+                        AvatarView(title: room.name, imageData: roomAvatarData, size: 26)
                     }
-                    AvatarView(title: room.name, imageData: roomAvatarData, size: 26)
                 }
+                .buttonStyle(.plain)
+                .help("Chat-Details & Mitglieder")
             }
         }
         .sheet(item: $fullscreenMedia) { item in

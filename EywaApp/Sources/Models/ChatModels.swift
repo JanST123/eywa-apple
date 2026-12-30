@@ -153,6 +153,15 @@ struct TimelineEventItem: Identifiable, Sendable, Equatable, Hashable {
     let threadSummary: ThreadSummaryInfo?
 }
 
+struct RoomMemberItem: Identifiable, Sendable, Equatable, Hashable {
+    var id: String { userID }
+    let userID: String
+    let displayName: String
+    let avatarURL: String?
+    let membershipLabel: String
+    let isAdminOrMod: Bool
+}
+
 struct TimelineEntry: Identifiable, Sendable, Equatable, Hashable {
     let id: String
     let kind: TimelineEntryKind
