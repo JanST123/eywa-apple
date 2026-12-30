@@ -8,9 +8,12 @@ struct MessageBubbleView: View {
     let isLoadingMedia: Bool
     let senderAvatarData: Data?
     let onReply: () -> Void
+    let onOpenThread: (() -> Void)?
     let onEdit: () -> Void
     let onRedact: () -> Void
     let onReact: (String) -> Void
+    let onVotePoll: ((String) -> Void)?
+    let onEndPoll: ((String) -> Void)?
     let onOpenFullscreen: (MediaPresentationItem) -> Void
     let onRequestMedia: (MediaDescriptor) -> Void
 
@@ -59,6 +62,29 @@ struct MessageBubbleView: View {
                     .contextMenu {
                         contextMenuItems
                     }
+
+                if let summary = event.threadSummary, let onOpenThread {
+                    Button(action: onOpenThread) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                .font(.caption2)
+                                .foregroundStyle(EywaTheme.pink)
+                            Text("\(summary.replyCount) \(summary.replyCount == 1 ? "Antwort" : "Antworten") im Thread")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(EywaTheme.pink)
+                            if let latest = summary.latestBody, !latest.isEmpty {
+                                Text("· \(latest)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(EywaTheme.pinkSoft, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 if !event.reactions.isEmpty {
                     reactionsBar
@@ -302,6 +328,9 @@ struct MessageBubbleView: View {
                 onRequestMedia(descriptor)
             }
 
+        case .poll(let poll):
+            pollView(poll)
+
         case .redacted:
             Label("Nachricht gelöscht", systemImage: "trash")
                 .font(.callout.italic())
@@ -327,6 +356,85 @@ struct MessageBubbleView: View {
                 .font(.callout.italic())
                 .foregroundStyle(metaColor)
         }
+    }
+
+    @ViewBuilder
+    private func pollView(_ poll: PollItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "chart.bar.fill")
+                    .foregroundStyle(event.isOwn ? .white : EywaTheme.pink)
+                Text(poll.question)
+                    .font(.headline)
+                    .foregroundStyle(primaryTextColor)
+            }
+
+            ForEach(poll.options) { option in
+                let fraction = poll.totalVotes > 0 ? Double(option.voteCount) / Double(poll.totalVotes) : 0
+                Button {
+                    if !poll.hasEnded {
+                        onVotePoll?(option.id)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Image(systemName: option.isOwnVote ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(event.isOwn ? .white : EywaTheme.pink)
+                            Text(option.text)
+                                .font(.subheadline)
+                                .foregroundStyle(primaryTextColor)
+                            Spacer()
+                            if poll.isDisclosed || poll.hasEnded {
+                                Text("\(option.voteCount)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(metaColor)
+                            }
+                        }
+                        if poll.isDisclosed || poll.hasEnded {
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(event.isOwn ? Color.white.opacity(0.22) : Color.primary.opacity(0.08))
+                                    Capsule()
+                                        .fill(event.isOwn ? Color.white.opacity(0.85) : EywaTheme.pink)
+                                        .frame(width: max(4, geo.size.width * fraction))
+                                }
+                            }
+                            .frame(height: 6)
+                        }
+                    }
+                    .padding(8)
+                    .background(
+                        event.isOwn ? Color.black.opacity(0.14) : Color.primary.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(poll.hasEnded)
+            }
+
+            HStack {
+                Text(
+                    poll.hasEnded
+                        ? "Beendet · \(poll.totalVotes) Stimmen"
+                        : (poll.isDisclosed ? "\(poll.totalVotes) Stimmen" : "Ergebnisse nach Ende sichtbar")
+                )
+                .font(.caption2)
+                .foregroundStyle(metaColor)
+
+                Spacer()
+
+                if event.isOwn && !poll.hasEnded, let onEndPoll {
+                    Button("Beenden") {
+                        onEndPoll("Umfrage beendet: \(poll.question)")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+            }
+        }
+        .frame(minWidth: 230, maxWidth: 320)
     }
 
     private func formattedText(_ raw: String) -> Text {
@@ -391,6 +499,12 @@ struct MessageBubbleView: View {
         if event.eventID != nil {
             Button(action: onReply) {
                 Label("Antworten", systemImage: "arrowshape.turn.up.left")
+            }
+
+            if let onOpenThread {
+                Button(action: onOpenThread) {
+                    Label("Im Thread antworten", systemImage: "bubble.left.and.bubble.right")
+                }
             }
 
             Menu("Reagieren") {

@@ -41,6 +41,10 @@ final class AppState {
     var canPaginateBackwards: Bool = true
     var isPaginating: Bool = false
 
+    // Active thread
+    var activeThreadRootEvent: TimelineEventItem?
+    var threadEntries: [TimelineEntry] = []
+
     // Caches
     var avatarCache: [String: Data] = [:]
     var mediaDataCache: [String: Data] = [:]
@@ -90,6 +94,11 @@ final class AppState {
         matrixService.onTimelineUpdated = { [weak self] roomID, entries in
             guard let self, self.selectedRoomID == roomID else { return }
             self.timelineEntries = entries
+        }
+
+        matrixService.onThreadTimelineUpdated = { [weak self] rootEventID, entries in
+            guard let self, self.activeThreadRootEvent?.eventID == rootEventID else { return }
+            self.threadEntries = entries
         }
 
         matrixService.onTypingUsersUpdated = { [weak self] roomID, names in
@@ -258,6 +267,67 @@ final class AppState {
                 try await matrixService.toggleReaction(eventID: eventID, key: key)
             } catch {
                 activeErrorMessage = "Reaktion fehlgeschlagen: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    // MARK: - Threads & Polls
+
+    func openThread(rootEvent: TimelineEventItem) {
+        guard let rootEventID = rootEvent.eventID else { return }
+        activeThreadRootEvent = rootEvent
+        threadEntries = []
+        Task {
+            do {
+                try await matrixService.openThread(rootEventID: rootEventID)
+            } catch {
+                activeErrorMessage = "Thread konnte nicht geöffnet werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func closeThread() {
+        matrixService.detachActiveThread()
+        activeThreadRootEvent = nil
+        threadEntries = []
+    }
+
+    func sendThreadReply(_ text: String) {
+        Task {
+            do {
+                try await matrixService.sendThreadText(text)
+            } catch {
+                activeErrorMessage = "Thread-Antwort fehlgeschlagen: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func createPoll(question: String, answers: [String], isDisclosed: Bool) {
+        Task {
+            do {
+                try await matrixService.createPoll(question: question, answers: answers, isDisclosed: isDisclosed)
+            } catch {
+                activeErrorMessage = "Umfrage konnte nicht erstellt werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func votePoll(pollEventID: String, answerID: String) {
+        Task {
+            do {
+                try await matrixService.votePoll(pollEventID: pollEventID, answerID: answerID)
+            } catch {
+                activeErrorMessage = "Abstimmung fehlgeschlagen: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func endPoll(pollEventID: String, fallbackText: String) {
+        Task {
+            do {
+                try await matrixService.endPoll(pollEventID: pollEventID, fallbackText: fallbackText)
+            } catch {
+                activeErrorMessage = "Umfrage konnte nicht beendet werden: \(error.localizedDescription)"
             }
         }
     }

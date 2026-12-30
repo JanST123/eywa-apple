@@ -92,6 +92,12 @@ final class MatrixService {
     private var activeTypingHandle: TaskHandle?
     private var rawTimelineItems: [TimelineItem] = []
 
+    // Active thread timeline state
+    private var activeThreadRootID: String?
+    private var activeThreadTimeline: Timeline?
+    private var activeThreadHandle: TaskHandle?
+    private var rawThreadItems: [TimelineItem] = []
+
     // Media source lookup & local file handles (kept alive while cached)
     private var mediaSources: [String: MediaSource] = [:]
     private var mediaFileHandles: [String: MediaFileHandle] = [:]
@@ -101,6 +107,7 @@ final class MatrixService {
     var onSyncStateChanged: ((SyncServiceState) -> Void)?
     var onRoomsUpdated: ((_ joined: [RoomSummaryItem], _ invites: [RoomSummaryItem]) -> Void)?
     var onTimelineUpdated: ((_ roomID: String, _ entries: [TimelineEntry]) -> Void)?
+    var onThreadTimelineUpdated: ((_ rootEventID: String, _ entries: [TimelineEntry]) -> Void)?
     var onTypingUsersUpdated: ((_ roomID: String, _ userNames: [String]) -> Void)?
 
     private(set) var currentUserID: String = ""
@@ -146,6 +153,7 @@ final class MatrixService {
             .backupDownloadStrategy(backupDownloadStrategy: .afterDecryptionFailure)
             .autoEnableCrossSigning(autoEnableCrossSigning: true)
             .autoEnableBackups(autoEnableBackups: true)
+            .threadsEnabled(enabled: true, threadSubscriptions: true)
             .build()
     }
 
@@ -433,6 +441,7 @@ final class MatrixService {
     }
 
     func detachActiveTimeline() {
+        detachActiveThread()
         activeTimelineHandle?.cancel()
         activeTimelineHandle = nil
         activeTypingHandle?.cancel()
@@ -443,6 +452,52 @@ final class MatrixService {
         rawTimelineItems = []
     }
 
+    func openThread(rootEventID: String) async throws {
+        detachActiveThread()
+        guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
+        activeThreadRootID = rootEventID
+        rawThreadItems = []
+
+        let config = TimelineConfiguration(
+            focus: .thread(rootEventId: rootEventID),
+            filter: .all,
+            internalIdPrefix: "thread-\(rootEventID)",
+            dateDividerMode: .daily,
+            trackReadReceipts: .disabled,
+            reportUtds: false
+        )
+        let timeline = try await room.timelineWithConfiguration(configuration: config)
+        activeThreadTimeline = timeline
+        activeThreadHandle = await timeline.addListener(
+            listener: TimelineListenerBridge { [weak self] diffs in
+                Task { @MainActor [weak self] in
+                    self?.applyThreadDiffs(diffs, rootEventID: rootEventID)
+                }
+            }
+        )
+    }
+
+    func detachActiveThread() {
+        activeThreadHandle?.cancel()
+        activeThreadHandle = nil
+        activeThreadTimeline = nil
+        activeThreadRootID = nil
+        rawThreadItems = []
+    }
+
+    func sendThreadText(_ text: String) async throws {
+        guard let timeline = activeThreadTimeline else { throw MatrixServiceError.timelineNotReady }
+        let content = messageEventContentFromMarkdown(md: text)
+        _ = try await timeline.send(msg: content)
+    }
+
+    private func applyThreadDiffs(_ diffs: [TimelineDiff], rootEventID: String) {
+        guard activeThreadRootID == rootEventID else { return }
+        Self.applyDiffs(diffs, to: &rawThreadItems)
+        let entries = rawThreadItems.compactMap { mapTimelineItem($0) }
+        onThreadTimelineUpdated?(rootEventID, entries)
+    }
+
     func refreshTimelineShields() {
         guard let roomID = activeRoomID else { return }
         emitMappedTimeline(for: roomID)
@@ -450,43 +505,45 @@ final class MatrixService {
 
     private func applyTimelineDiffs(_ diffs: [TimelineDiff], roomID: String) {
         guard activeRoomID == roomID else { return }
+        Self.applyDiffs(diffs, to: &rawTimelineItems)
+        emitMappedTimeline(for: roomID)
+    }
 
+    private static func applyDiffs(_ diffs: [TimelineDiff], to items: inout [TimelineItem]) {
         for diff in diffs {
             switch diff {
             case .append(let values):
-                rawTimelineItems.append(contentsOf: values)
+                items.append(contentsOf: values)
             case .clear:
-                rawTimelineItems.removeAll()
+                items.removeAll()
             case .pushFront(let value):
-                rawTimelineItems.insert(value, at: 0)
+                items.insert(value, at: 0)
             case .pushBack(let value):
-                rawTimelineItems.append(value)
+                items.append(value)
             case .popFront:
-                if !rawTimelineItems.isEmpty { rawTimelineItems.removeFirst() }
+                if !items.isEmpty { items.removeFirst() }
             case .popBack:
-                if !rawTimelineItems.isEmpty { rawTimelineItems.removeLast() }
+                if !items.isEmpty { items.removeLast() }
             case .insert(let index, let value):
-                let idx = min(Int(index), rawTimelineItems.count)
-                rawTimelineItems.insert(value, at: idx)
+                let idx = min(Int(index), items.count)
+                items.insert(value, at: idx)
             case .set(let index, let value):
                 let idx = Int(index)
-                if idx < rawTimelineItems.count {
-                    rawTimelineItems[idx] = value
+                if idx < items.count {
+                    items[idx] = value
                 }
             case .remove(let index):
                 let idx = Int(index)
-                if idx < rawTimelineItems.count {
-                    rawTimelineItems.remove(at: idx)
+                if idx < items.count {
+                    items.remove(at: idx)
                 }
             case .truncate(let length):
-                let len = min(Int(length), rawTimelineItems.count)
-                rawTimelineItems = Array(rawTimelineItems.prefix(len))
+                let len = min(Int(length), items.count)
+                items = Array(items.prefix(len))
             case .reset(let values):
-                rawTimelineItems = values
+                items = values
             }
         }
-
-        emitMappedTimeline(for: roomID)
     }
 
     private func emitMappedTimeline(for roomID: String) {
@@ -547,6 +604,32 @@ final class MatrixService {
         _ = try await timeline.toggleReaction(
             itemId: .eventId(eventId: eventID),
             key: key
+        )
+    }
+
+    func createPoll(question: String, answers: [String], isDisclosed: Bool) async throws {
+        guard let timeline = activeTimeline else { throw MatrixServiceError.timelineNotReady }
+        try await timeline.createPoll(
+            question: question,
+            answers: answers,
+            maxSelections: 1,
+            pollKind: isDisclosed ? .disclosed : .undisclosed
+        )
+    }
+
+    func votePoll(pollEventID: String, answerID: String) async throws {
+        guard let timeline = activeTimeline else { throw MatrixServiceError.timelineNotReady }
+        try await timeline.sendPollResponse(
+            pollStartEventId: pollEventID,
+            answers: [answerID]
+        )
+    }
+
+    func endPoll(pollEventID: String, fallbackText: String) async throws {
+        guard let timeline = activeTimeline else { throw MatrixServiceError.timelineNotReady }
+        try await timeline.endPoll(
+            pollStartEventId: pollEventID,
+            text: fallbackText
         )
     }
 
@@ -708,7 +791,10 @@ final class MatrixService {
         let timestamp = Date(timeIntervalSince1970: TimeInterval(event.timestamp) / 1000.0)
 
         let rawJSON = event.lazyProvider.latestJson()
-        let (contentKind, isEdited, replyTo) = mapTimelineContent(event.content, rawJSON: rawJSON)
+        let (contentKind, isEdited, replyTo, threadRoot, threadSummary) = mapTimelineContent(
+            event.content,
+            rawJSON: rawJSON
+        )
 
         let rawShield = Self.mapShieldState(
             event.lazyProvider.getShields(strict: strictSecurityMode),
@@ -761,7 +847,9 @@ final class MatrixService {
             isEdited: isEdited,
             sendState: sendState,
             shield: evaluatedShield,
-            readByNames: readBy
+            readByNames: readBy,
+            threadRootEventID: threadRoot,
+            threadSummary: threadSummary
         )
         return TimelineEntry(id: uniqueID, kind: .event(mappedEvent))
     }
@@ -769,14 +857,16 @@ final class MatrixService {
     private func mapTimelineContent(
         _ content: TimelineItemContent,
         rawJSON: String?
-    ) -> (TimelineContentKind, Bool, ReplyPreview?) {
+    ) -> (TimelineContentKind, Bool, ReplyPreview?, String?, ThreadSummaryInfo?) {
         switch content {
         case .msgLike(let msgLike):
             let reply = Self.mapReply(msgLike.inReplyTo)
+            let threadRoot = msgLike.threadRoot
+            let threadSummary = Self.mapThreadSummary(msgLike.threadSummary)
             switch msgLike.kind {
             case .message(let msg):
                 let kind = mapMessageType(msg.msgType, body: msg.body, rawJSON: rawJSON)
-                return (kind, msg.isEdited, reply)
+                return (kind, msg.isEdited, reply, threadRoot, threadSummary)
             case .sticker(let body, let info, let source):
                 let key = registerMediaSource(source)
                 let desc = MediaDescriptor(
@@ -787,21 +877,47 @@ final class MatrixService {
                     height: info.height.map(Int.init),
                     size: info.size,
                     durationMs: nil,
+                    waveform: [],
                     cacheKey: key,
                     isGIF: info.isAnimated ?? true,
                     isVoice: false
                 )
-                return (.sticker(desc), false, reply)
-            case .poll(let question, _, _, _, _, _, let hasBeenEdited):
-                return (.notice(body: "📊 Umfrage: \(question)", html: nil), hasBeenEdited, reply)
+                return (.sticker(desc), false, reply, threadRoot, threadSummary)
+            case .poll(let question, let kind, let maxSelections, let answers, let votes, let endTime, let hasBeenEdited):
+                var counts: [String: Int] = [:]
+                var ownVotes: Set<String> = []
+                for (answerID, voters) in votes {
+                    counts[answerID] = voters.count
+                    if voters.contains(currentUserID) {
+                        ownVotes.insert(answerID)
+                    }
+                }
+                let options = answers.map { ans in
+                    PollOptionItem(
+                        id: ans.id,
+                        text: ans.text,
+                        voteCount: counts[ans.id] ?? 0,
+                        isOwnVote: ownVotes.contains(ans.id)
+                    )
+                }
+                let totalVotes = counts.values.reduce(0, +)
+                let poll = PollItem(
+                    question: question,
+                    options: options,
+                    totalVotes: totalVotes,
+                    isDisclosed: kind == .disclosed,
+                    hasEnded: endTime != nil,
+                    maxSelections: Int(maxSelections)
+                )
+                return (.poll(poll), hasBeenEdited, reply, threadRoot, threadSummary)
             case .redacted:
-                return (.redacted, false, nil)
+                return (.redacted, false, nil, nil, nil)
             case .unableToDecrypt:
-                return (.unableToDecrypt, false, reply)
+                return (.unableToDecrypt, false, reply, threadRoot, threadSummary)
             case .liveLocation:
-                return (.notice(body: "📍 Live-Standort geteilt", html: nil), false, reply)
+                return (.notice(body: "📍 Live-Standort geteilt", html: nil), false, reply, threadRoot, threadSummary)
             case .other:
-                return (.unsupported("Nicht unterstützte Nachricht"), false, reply)
+                return (.unsupported("Nicht unterstützte Nachricht"), false, reply, threadRoot, threadSummary)
             }
 
         case .roomMembership(let userId, let displayName, let change, _):
@@ -815,22 +931,39 @@ final class MatrixService {
             case .kicked: text = "\(name) wurde entfernt"
             default: text = "\(name) (Mitgliedschaft geändert)"
             }
-            return (.state(text), false, nil)
+            return (.state(text), false, nil, nil, nil)
 
         case .profileChange(let displayName, let prevDisplayName, _, _):
             if let displayName, displayName != prevDisplayName {
-                return (.state("\(prevDisplayName ?? "Jemand") heißt jetzt \(displayName)"), false, nil)
+                return (.state("\(prevDisplayName ?? "Jemand") heißt jetzt \(displayName)"), false, nil, nil, nil)
             }
-            return (.state("Profilbild geändert"), false, nil)
+            return (.state("Profilbild geändert"), false, nil, nil, nil)
 
         case .callInvite, .rtcNotification:
-            return (.state("Anruf-Ereignis"), false, nil)
+            return (.state("Anruf-Ereignis"), false, nil, nil, nil)
 
         case .state:
-            return (.state("Raum-Einstellung aktualisiert"), false, nil)
+            return (.state("Raum-Einstellung aktualisiert"), false, nil, nil, nil)
 
         case .failedToParseMessageLike, .failedToParseState:
-            return (.unsupported("Nachricht konnte nicht gelesen werden"), false, nil)
+            return (.unsupported("Nachricht konnte nicht gelesen werden"), false, nil, nil, nil)
+        }
+    }
+
+    private static func mapThreadSummary(_ summary: ThreadSummary?) -> ThreadSummaryInfo? {
+        guard let summary else { return nil }
+        let count = summary.numReplies()
+        guard count > 0 else { return nil }
+        switch summary.latestEvent() {
+        case .ready(let content, let sender, let profile, _, _):
+            let (name, _) = extractProfile(profile, fallback: sender)
+            return ThreadSummaryInfo(
+                replyCount: count,
+                latestSenderName: name,
+                latestBody: previewText(from: content)
+            )
+        default:
+            return ThreadSummaryInfo(replyCount: count, latestSenderName: nil, latestBody: nil)
         }
     }
 
@@ -858,6 +991,7 @@ final class MatrixService {
                 height: content.info?.height.map(Int.init),
                 size: content.info?.size,
                 durationMs: nil,
+                waveform: [],
                 cacheKey: key,
                 isGIF: isAnimated,
                 isVoice: false
@@ -875,6 +1009,7 @@ final class MatrixService {
                 height: content.info?.height.map(Int.init),
                 size: content.info?.size,
                 durationMs: durationMs,
+                waveform: [],
                 cacheKey: key,
                 isGIF: isGIF,
                 isVoice: false
@@ -883,6 +1018,8 @@ final class MatrixService {
         case .audio(let content):
             let key = registerMediaSource(content.source)
             let durationMs = content.info?.duration.map { UInt64($0 * 1000.0) }
+                ?? content.audio.map { UInt64($0.duration * 1000.0) }
+            let waveform = (content.audio?.waveform ?? []).map { Float($0) / 1024.0 }
             let desc = MediaDescriptor(
                 body: content.caption ?? content.filename,
                 filename: content.filename,
@@ -891,6 +1028,7 @@ final class MatrixService {
                 height: nil,
                 size: content.info?.size,
                 durationMs: durationMs,
+                waveform: waveform,
                 cacheKey: key,
                 isGIF: false,
                 isVoice: content.voice != nil
@@ -906,6 +1044,7 @@ final class MatrixService {
                 height: nil,
                 size: content.info?.size,
                 durationMs: nil,
+                waveform: [],
                 cacheKey: key,
                 isGIF: false,
                 isVoice: false

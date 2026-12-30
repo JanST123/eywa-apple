@@ -48,6 +48,28 @@ enum MessageSendState: Sendable, Equatable, Hashable {
     case failed(String)
 }
 
+struct PollOptionItem: Identifiable, Sendable, Equatable, Hashable {
+    let id: String
+    let text: String
+    let voteCount: Int
+    let isOwnVote: Bool
+}
+
+struct PollItem: Sendable, Equatable, Hashable {
+    let question: String
+    let options: [PollOptionItem]
+    let totalVotes: Int
+    let isDisclosed: Bool
+    let hasEnded: Bool
+    let maxSelections: Int
+}
+
+struct ThreadSummaryInfo: Sendable, Equatable, Hashable {
+    let replyCount: UInt64
+    let latestSenderName: String?
+    let latestBody: String?
+}
+
 struct MediaDescriptor: Sendable, Equatable, Hashable {
     let body: String
     let filename: String?
@@ -56,6 +78,7 @@ struct MediaDescriptor: Sendable, Equatable, Hashable {
     let height: Int?
     let size: UInt64?
     let durationMs: UInt64?
+    let waveform: [Float]
     let cacheKey: String
     let isGIF: Bool
     let isVoice: Bool
@@ -70,6 +93,7 @@ enum TimelineContentKind: Sendable, Equatable, Hashable {
     case audio(MediaDescriptor)
     case sticker(MediaDescriptor)
     case file(MediaDescriptor)
+    case poll(PollItem)
     case redacted
     case unableToDecrypt
     case state(String)
@@ -89,6 +113,8 @@ enum TimelineContentKind: Sendable, Equatable, Hashable {
             return "✨ Sticker"
         case .file(let m):
             return "📎 \(m.filename ?? m.body)"
+        case .poll(let p):
+            return "📊 \(p.question)"
         case .redacted:
             return "Nachricht gelöscht"
         case .unableToDecrypt:
@@ -123,6 +149,8 @@ struct TimelineEventItem: Identifiable, Sendable, Equatable, Hashable {
     let sendState: MessageSendState
     let shield: EywaShieldStatus
     let readByNames: [String]
+    let threadRootEventID: String?
+    let threadSummary: ThreadSummaryInfo?
 }
 
 struct TimelineEntry: Identifiable, Sendable, Equatable, Hashable {

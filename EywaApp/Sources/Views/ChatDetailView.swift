@@ -23,6 +23,10 @@ struct ChatDetailView: View {
     let onEditText: (_ eventID: String, _ newText: String) -> Void
     let onRedact: (_ eventID: String) -> Void
     let onToggleReaction: (_ eventID: String, _ key: String) -> Void
+    let onOpenThread: (_ rootEvent: TimelineEventItem) -> Void
+    let onCreatePoll: (_ question: String, _ answers: [String], _ isDisclosed: Bool) -> Void
+    let onVotePoll: (_ pollEventID: String, _ answerID: String) -> Void
+    let onEndPoll: (_ pollEventID: String, _ fallbackText: String) -> Void
     let onSendFile: (_ fileURL: URL) -> Void
     let onPaginateBackwards: () -> Void
     let onTypingChanged: (_ isTyping: Bool) -> Void
@@ -33,6 +37,7 @@ struct ChatDetailView: View {
     @State private var draftText: String = ""
     @State private var composerMode: ComposerMode = .normal
     @State private var showFileImporter: Bool = false
+    @State private var showCreatePoll: Bool = false
     @State private var fullscreenMedia: MediaPresentationItem?
     @State private var lastTypingSent: Bool = false
     @State private var typingResetTask: Task<Void, Never>?
@@ -65,6 +70,11 @@ struct ChatDetailView: View {
         }
         .sheet(item: $fullscreenMedia) { item in
             FullscreenMediaView(item: item)
+        }
+        .sheet(isPresented: $showCreatePoll) {
+            CreatePollSheet { question, answers, isDisclosed in
+                onCreatePoll(question, answers, isDisclosed)
+            }
         }
         .fileImporter(
             isPresented: $showFileImporter,
@@ -147,6 +157,7 @@ struct ChatDetailView: View {
                                 onReply: {
                                     composerMode = .replying(to: event)
                                 },
+                                onOpenThread: event.eventID != nil ? { onOpenThread(event) } : nil,
                                 onEdit: {
                                     if case .text(let body, _) = event.content {
                                         draftText = body
@@ -161,6 +172,16 @@ struct ChatDetailView: View {
                                 onReact: { emoji in
                                     if let eventID = event.eventID {
                                         onToggleReaction(eventID, emoji)
+                                    }
+                                },
+                                onVotePoll: { answerID in
+                                    if let eventID = event.eventID {
+                                        onVotePoll(eventID, answerID)
+                                    }
+                                },
+                                onEndPoll: { fallbackText in
+                                    if let eventID = event.eventID {
+                                        onEndPoll(eventID, fallbackText)
                                     }
                                 },
                                 onOpenFullscreen: { presentation in
@@ -241,15 +262,25 @@ struct ChatDetailView: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                Button {
-                    showFileImporter = true
+                Menu {
+                    Button {
+                        showFileImporter = true
+                    } label: {
+                        Label("Bild, Video oder Datei", systemImage: "photo.on.rectangle")
+                    }
+                    Button {
+                        showCreatePoll = true
+                    } label: {
+                        Label("Umfrage erstellen", systemImage: "chart.bar.fill")
+                    }
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title2)
                         .foregroundStyle(EywaTheme.pink)
                 }
-                .buttonStyle(.plain)
-                .help("Bild, Video oder Datei senden")
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Anhang oder Umfrage hinzufügen")
 
                 TextField("Nachricht schreiben…", text: $draftText, axis: .vertical)
                     .textFieldStyle(.plain)

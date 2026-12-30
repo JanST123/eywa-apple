@@ -67,6 +67,18 @@ struct ContentView: View {
                             onToggleReaction: { eventID, key in
                                 appState.toggleReaction(eventID: eventID, key: key)
                             },
+                            onOpenThread: { rootEvent in
+                                appState.openThread(rootEvent: rootEvent)
+                            },
+                            onCreatePoll: { question, answers, isDisclosed in
+                                appState.createPoll(question: question, answers: answers, isDisclosed: isDisclosed)
+                            },
+                            onVotePoll: { pollID, answerID in
+                                appState.votePoll(pollEventID: pollID, answerID: answerID)
+                            },
+                            onEndPoll: { pollID, fallback in
+                                appState.endPoll(pollEventID: pollID, fallbackText: fallback)
+                            },
                             onSendFile: { url in
                                 appState.sendFile(at: url)
                             },
@@ -101,6 +113,28 @@ struct ContentView: View {
                         homeserverURL: appState.homeserverURL,
                         strictSecurityMode: $bindableState.strictSecurityMode,
                         onSignOut: { appState.signOut() }
+                    )
+                }
+                .sheet(
+                    item: Binding(
+                        get: { appState.activeThreadRootEvent },
+                        set: { if $0 == nil { appState.closeThread() } }
+                    )
+                ) { rootEvent in
+                    ThreadSheetView(
+                        rootEvent: rootEvent,
+                        entries: appState.threadEntries,
+                        mediaDataCache: appState.mediaDataCache,
+                        mediaFileURLCache: appState.mediaFileURLCache,
+                        loadingMediaKeys: appState.loadingMediaKeys,
+                        senderAvatars: appState.avatarCache,
+                        onSendReply: { appState.sendThreadReply($0) },
+                        onToggleReaction: { appState.toggleReaction(eventID: $0, key: $1) },
+                        onVotePoll: { appState.votePoll(pollEventID: $0, answerID: $1) },
+                        onEndPoll: { appState.endPoll(pollEventID: $0, fallbackText: $1) },
+                        onRequestMedia: { appState.loadMedia(for: $0) },
+                        onLoadAvatar: { appState.loadAvatar(mxcURL: $0) },
+                        onClose: { appState.closeThread() }
                     )
                 }
                 .alert(
