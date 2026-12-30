@@ -37,7 +37,7 @@ struct AvatarView: View {
 
     private var accentColor: Color {
         let palette: [Color] = [
-            .teal, .blue, .indigo, .purple, .pink, .orange, .mint, .cyan
+            EywaTheme.pink, .purple, .indigo, .blue, .teal, .orange, .mint, .cyan
         ]
         var hash = 5381
         for scalar in title.unicodeScalars {

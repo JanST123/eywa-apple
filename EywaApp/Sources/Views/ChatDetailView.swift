@@ -56,7 +56,7 @@ struct ChatDetailView: View {
                     if room.isEncrypted {
                         Image(systemName: "lock.fill")
                             .font(.caption)
-                            .foregroundStyle(.teal)
+                            .foregroundStyle(EywaTheme.pink)
                             .help("Ende-zu-Ende verschlüsselt")
                     }
                     AvatarView(title: room.name, imageData: roomAvatarData, size: 26)
@@ -128,7 +128,7 @@ struct ChatDetailView: View {
                                 VStack { Divider() }
                                 Text("Neue Nachrichten")
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.teal)
+                                    .foregroundStyle(EywaTheme.pink)
                                 VStack { Divider() }
                             }
                             .padding(.horizontal, 16)
@@ -198,7 +198,7 @@ struct ChatDetailView: View {
         HStack(spacing: 6) {
             Image(systemName: "ellipsis.bubble")
                 .font(.caption)
-                .foregroundStyle(.teal)
+                .foregroundStyle(EywaTheme.pink)
             Text(typingText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -246,7 +246,7 @@ struct ChatDetailView: View {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(EywaTheme.pink)
                 }
                 .buttonStyle(.plain)
                 .help("Bild, Video oder Datei senden")
@@ -267,7 +267,7 @@ struct ChatDetailView: View {
                 Button(action: sendCurrentMessage) {
                     Image(systemName: isEditing ? "checkmark.circle.fill" : "arrow.up.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(canSend ? .teal : .secondary.opacity(0.4))
+                        .foregroundStyle(canSend ? EywaTheme.pink : .secondary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
@@ -281,11 +281,11 @@ struct ChatDetailView: View {
     private func composerContextBanner(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .foregroundStyle(.teal)
+                .foregroundStyle(EywaTheme.pink)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(EywaTheme.pink)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)

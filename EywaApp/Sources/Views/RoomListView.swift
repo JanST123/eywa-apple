@@ -128,7 +128,7 @@ private struct RoomRow: View {
                     if let date = room.lastMessageTimestamp {
                         Text(Self.formatTimestamp(date))
                             .font(.caption2)
-                            .foregroundStyle(room.hasUnread ? .teal : .secondary)
+                            .foregroundStyle(room.hasUnread ? EywaTheme.pink : .secondary)
                     }
                 }
 
@@ -145,7 +145,7 @@ private struct RoomRow: View {
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
                             .background(
-                                room.unreadHighlights > 0 ? Color.red : Color.teal,
+                                room.unreadHighlights > 0 ? Color.red : EywaTheme.pink,
                                 in: Capsule()
                             )
                     }
@@ -201,7 +201,7 @@ private struct InviteRow: View {
             HStack(spacing: 8) {
                 Button("Annehmen", action: onAccept)
                     .buttonStyle(.borderedProminent)
-                    .tint(.teal)
+                    .tint(EywaTheme.pink)
                     .controlSize(.small)
                 Button("Ablehnen", role: .destructive, action: onDecline)
                     .buttonStyle(.bordered)

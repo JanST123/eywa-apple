@@ -41,18 +41,7 @@ struct LoginView: View {
         ScrollView {
             VStack(spacing: 24) {
                 VStack(spacing: 10) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(.teal.gradient)
-                            .frame(width: 72, height: 72)
-                        Image(systemName: "bubble.left.and.text.bubble.right.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.white)
-                    }
-                    .shadow(color: .teal.opacity(0.28), radius: 12, y: 6)
-
-                    Text("Eywa!")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                    EywaLogoView(size: 92)
 
                     Text("powered by Matrix")
                         .font(.subheadline)
@@ -137,13 +126,13 @@ struct LoginView: View {
                     .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.teal)
+                .tint(EywaTheme.pink)
                 .disabled(!canSubmit)
                 .keyboardShortcut(.defaultAction)
 
                 HStack(spacing: 8) {
                     Image(systemName: "shield.lefthalf.filled")
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(EywaTheme.pink)
                     Text("Geschützt durch eywa! — Eltern sehen keine Chatverläufe.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

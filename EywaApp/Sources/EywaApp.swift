@@ -8,6 +8,7 @@ struct EywaApp: App {
         WindowGroup {
             ContentView()
                 .environment(appState)
+                .tint(EywaTheme.pink)
                 #if os(macOS)
                 .frame(minWidth: 760, minHeight: 520)
                 #endif

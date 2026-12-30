@@ -79,12 +79,12 @@ struct MessageBubbleView: View {
             if let reply = event.replyTo {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(event.isOwn ? Color.white.opacity(0.75) : Color.teal)
+                        .fill(event.isOwn ? Color.white.opacity(0.75) : EywaTheme.pink)
                         .frame(width: 3)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(reply.senderName)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(event.isOwn ? .white.opacity(0.9) : .teal)
+                            .foregroundStyle(event.isOwn ? .white.opacity(0.9) : EywaTheme.pink)
                         Text(reply.body)
                             .font(.caption)
                             .foregroundStyle(event.isOwn ? .white.opacity(0.8) : .secondary)
@@ -153,7 +153,7 @@ struct MessageBubbleView: View {
             return .clear
         }
         if event.isOwn {
-            return Color.teal
+            return EywaTheme.pink
         }
         #if os(macOS)
         return Color(nsColor: .controlBackgroundColor)
@@ -243,7 +243,7 @@ struct MessageBubbleView: View {
             HStack(spacing: 10) {
                 Image(systemName: descriptor.isVoice ? "waveform.circle.fill" : "music.note")
                     .font(.title2)
-                    .foregroundStyle(event.isOwn ? .white : .teal)
+                    .foregroundStyle(event.isOwn ? .white : EywaTheme.pink)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(descriptor.isVoice ? "Sprachnachricht" : (descriptor.filename ?? descriptor.body))
                         .font(.subheadline.weight(.medium))
@@ -276,7 +276,7 @@ struct MessageBubbleView: View {
             HStack(spacing: 10) {
                 Image(systemName: "doc.fill")
                     .font(.title2)
-                    .foregroundStyle(event.isOwn ? .white : .teal)
+                    .foregroundStyle(event.isOwn ? .white : EywaTheme.pink)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(descriptor.filename ?? descriptor.body)
                         .font(.subheadline.weight(.medium))
@@ -373,12 +373,12 @@ struct MessageBubbleView: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(
-                        reaction.includesOwnUser ? Color.teal.opacity(0.22) : Color.secondary.opacity(0.14),
+                        reaction.includesOwnUser ? EywaTheme.pinkSoft : Color.secondary.opacity(0.14),
                         in: Capsule()
                     )
                     .overlay(
                         Capsule()
-                            .strokeBorder(reaction.includesOwnUser ? Color.teal : Color.clear, lineWidth: 1)
+                            .strokeBorder(reaction.includesOwnUser ? EywaTheme.pink : Color.clear, lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)

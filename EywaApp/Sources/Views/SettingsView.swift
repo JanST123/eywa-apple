@@ -26,10 +26,8 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "shield.lefthalf.filled")
-                            .foregroundStyle(.teal)
-                            .font(.title3)
+                    HStack(spacing: 12) {
+                        EywaLogoView(size: 40)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Geschützt durch eywa!")
                                 .font(.headline)
