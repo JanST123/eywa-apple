@@ -28,6 +28,7 @@ struct ChatDetailView: View {
     let onVotePoll: (_ pollEventID: String, _ answerID: String) -> Void
     let onEndPoll: (_ pollEventID: String, _ fallbackText: String) -> Void
     let onSendFile: (_ fileURL: URL) -> Void
+    let onSendVoiceMessage: (_ fileURL: URL, _ duration: TimeInterval, _ waveform: [Float]) -> Void
     let onPaginateBackwards: () -> Void
     let onTypingChanged: (_ isTyping: Bool) -> Void
     let onMarkRead: () -> Void
@@ -39,6 +40,7 @@ struct ChatDetailView: View {
     @State private var showFileImporter: Bool = false
     @State private var showCreatePoll: Bool = false
     @State private var fullscreenMedia: MediaPresentationItem?
+    @State private var voiceRecorder = VoiceMessageRecorder()
     @State private var lastTypingSent: Bool = false
     @State private var typingResetTask: Task<Void, Never>?
 
@@ -261,52 +263,116 @@ struct ChatDetailView: View {
                 )
             }
 
-            HStack(alignment: .bottom, spacing: 10) {
-                Menu {
-                    Button {
-                        showFileImporter = true
+            if voiceRecorder.isRecording {
+                voiceRecordingBar
+            } else {
+                HStack(alignment: .bottom, spacing: 10) {
+                    Menu {
+                        Button {
+                            showFileImporter = true
+                        } label: {
+                            Label("Bild, Video oder Datei", systemImage: "photo.on.rectangle")
+                        }
+                        Button {
+                            showCreatePoll = true
+                        } label: {
+                            Label("Umfrage erstellen", systemImage: "chart.bar.fill")
+                        }
                     } label: {
-                        Label("Bild, Video oder Datei", systemImage: "photo.on.rectangle")
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(EywaTheme.pink)
                     }
-                    Button {
-                        showCreatePoll = true
-                    } label: {
-                        Label("Umfrage erstellen", systemImage: "chart.bar.fill")
-                    }
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(EywaTheme.pink)
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Anhang oder Umfrage hinzufügen")
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Anhang oder Umfrage hinzufügen")
 
-                TextField("Nachricht schreiben…", text: $draftText, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...5)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .onSubmit {
-                        sendCurrentMessage()
-                    }
-                    .onChange(of: draftText) { _, newValue in
-                        handleTypingUpdate(text: newValue)
-                    }
+                    TextField("Nachricht schreiben…", text: $draftText, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...5)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .onSubmit {
+                            sendCurrentMessage()
+                        }
+                        .onChange(of: draftText) { _, newValue in
+                            handleTypingUpdate(text: newValue)
+                        }
 
-                Button(action: sendCurrentMessage) {
-                    Image(systemName: isEditing ? "checkmark.circle.fill" : "arrow.up.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(canSend ? EywaTheme.pink : .secondary.opacity(0.4))
+                    if canSend || isEditing {
+                        Button(action: sendCurrentMessage) {
+                            Image(systemName: isEditing ? "checkmark.circle.fill" : "arrow.up.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(canSend ? EywaTheme.pink : .secondary.opacity(0.4))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canSend)
+                        .help(isEditing ? "Änderung speichern" : "Senden")
+                    } else {
+                        Button {
+                            voiceRecorder.startRecording()
+                        } label: {
+                            Image(systemName: "mic.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(EywaTheme.pink)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Sprachnachricht aufnehmen")
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .help(isEditing ? "Änderung speichern" : "Senden")
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
         }
+    }
+
+    private var voiceRecordingBar: some View {
+        HStack(spacing: 12) {
+            Button(role: .destructive) {
+                voiceRecorder.cancelRecording()
+            } label: {
+                Image(systemName: "trash.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Aufnahme abbrechen")
+
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color.red)
+                    .frame(width: 9, height: 9)
+                Text(String(format: "%d:%02d", Int(voiceRecorder.elapsed) / 60, Int(voiceRecorder.elapsed) % 60))
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                HStack(spacing: 2) {
+                    ForEach(Array(voiceRecorder.waveformSamples.suffix(24).enumerated()), id: \.offset) { _, level in
+                        Capsule()
+                            .fill(EywaTheme.pink)
+                            .frame(width: 3, height: max(4, CGFloat(level) * 20))
+                    }
+                }
+                .frame(height: 22)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(EywaTheme.pinkSoft, in: Capsule())
+
+            Button {
+                if let result = voiceRecorder.finishRecording() {
+                    onSendVoiceMessage(result.url, result.duration, result.waveform)
+                }
+            } label: {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(EywaTheme.pink)
+            }
+            .buttonStyle(.plain)
+            .help("Sprachnachricht senden")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private func composerContextBanner(icon: String, title: String, subtitle: String) -> some View {

@@ -695,6 +695,28 @@ final class MatrixService {
         }
     }
 
+    func sendVoiceMessage(fileURL: URL, duration: TimeInterval, waveform: [Float]) async throws {
+        guard let timeline = activeTimeline else { throw MatrixServiceError.timelineNotReady }
+        let data = try Data(contentsOf: fileURL)
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        let params = UploadParameters(
+            source: .data(bytes: data, filename: "voice-message.m4a"),
+            caption: nil,
+            formattedCaption: nil,
+            mentions: nil,
+            inReplyTo: nil,
+            extraContentJson: nil
+        )
+        let info = AudioInfo(
+            duration: duration,
+            size: UInt64(data.count),
+            mimetype: "audio/mp4"
+        )
+        let handle = try timeline.sendVoiceMessage(params: params, audioInfo: info, waveform: waveform)
+        try await handle.join()
+    }
+
     func setTyping(_ isTyping: Bool) async {
         try? await activeRoom?.typingNotice(isTyping: isTyping)
     }

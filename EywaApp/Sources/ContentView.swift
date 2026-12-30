@@ -82,6 +82,9 @@ struct ContentView: View {
                             onSendFile: { url in
                                 appState.sendFile(at: url)
                             },
+                            onSendVoiceMessage: { url, duration, waveform in
+                                appState.sendVoiceMessage(fileURL: url, duration: duration, waveform: waveform)
+                            },
                             onPaginateBackwards: {
                                 appState.paginateBackwards()
                             },

@@ -42,6 +42,7 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
         com.apple.security.files.user-selected.read-write: true
+        com.apple.security.device.audio-input: true
     info:
       path: EywaApp/SupportingFiles/Info.plist
       properties:
@@ -49,6 +50,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.social-networking
+        NSMicrophoneUsageDescription: "Eywa! benötigt Zugriff auf das Mikrofon, um Sprachnachrichten aufzunehmen."
         UILaunchScreen: {}
     settings:
       base:

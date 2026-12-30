@@ -266,34 +266,12 @@ struct MessageBubbleView: View {
             }
 
         case .audio(let descriptor):
-            HStack(spacing: 10) {
-                Image(systemName: descriptor.isVoice ? "waveform.circle.fill" : "music.note")
-                    .font(.title2)
-                    .foregroundStyle(event.isOwn ? .white : EywaTheme.pink)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(descriptor.isVoice ? "Sprachnachricht" : (descriptor.filename ?? descriptor.body))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(primaryTextColor)
-                    if let ms = descriptor.durationMs {
-                        Text(Self.formatDuration(ms: ms))
-                            .font(.caption)
-                            .foregroundStyle(metaColor)
-                    } else {
-                        Text(descriptor.mimeType ?? "Audio")
-                            .font(.caption)
-                            .foregroundStyle(metaColor)
-                    }
-                }
-                Spacer(minLength: 8)
-                if let url = mediaFileURL {
-                    ShareLink(item: url) {
-                        Image(systemName: "square.and.arrow.up")
-                            .foregroundStyle(primaryTextColor)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .frame(minWidth: 180)
+            VoiceMessageBubbleView(
+                descriptor: descriptor,
+                fileURL: mediaFileURL,
+                isOwn: event.isOwn,
+                isLoading: isLoadingMedia
+            )
             .task(id: descriptor.cacheKey) {
                 onRequestMedia(descriptor)
             }

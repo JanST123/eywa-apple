@@ -342,6 +342,16 @@ final class AppState {
         }
     }
 
+    func sendVoiceMessage(fileURL: URL, duration: TimeInterval, waveform: [Float]) {
+        Task {
+            do {
+                try await matrixService.sendVoiceMessage(fileURL: fileURL, duration: duration, waveform: waveform)
+            } catch {
+                activeErrorMessage = "Sprachnachricht konnte nicht gesendet werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
     func setTyping(_ isTyping: Bool) {
         Task {
             await matrixService.setTyping(isTyping)
