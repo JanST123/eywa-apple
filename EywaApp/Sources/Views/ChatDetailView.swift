@@ -11,6 +11,7 @@ struct ChatDetailView: View {
     let room: RoomSummaryItem
     let roomAvatarData: Data?
     let entries: [TimelineEntry]
+    let roomMembers: [RoomMemberItem]
     let typingUsers: [String]
     let canPaginateBackwards: Bool
     let isPaginating: Bool
@@ -40,13 +41,66 @@ struct ChatDetailView: View {
     @State private var composerMode: ComposerMode = .normal
     @State private var showFileImporter: Bool = false
     @State private var showCreatePoll: Bool = false
+    @State private var showInChatSearch: Bool = false
+    @State private var inChatSearchQuery: String = ""
     @State private var fullscreenMedia: MediaPresentationItem?
     @State private var voiceRecorder = VoiceMessageRecorder()
     @State private var lastTypingSent: Bool = false
     @State private var typingResetTask: Task<Void, Never>?
 
+    private var displayedEntries: [TimelineEntry] {
+        let query = inChatSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard showInChatSearch && !query.isEmpty else { return entries }
+        return entries.filter { entry in
+            guard case .event(let event) = entry.kind else { return false }
+            return event.content.previewText.localizedCaseInsensitiveContains(query)
+                || event.senderDisplayName.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var activeMentionSuggestions: [RoomMemberItem] {
+        guard let atIndex = draftText.lastIndex(of: "@") else { return [] }
+        let suffix = String(draftText[draftText.index(after: atIndex)...])
+        guard !suffix.contains(" "), !suffix.contains("\n") else { return [] }
+        if suffix.isEmpty {
+            return Array(roomMembers.prefix(6))
+        }
+        return Array(
+            roomMembers.filter {
+                $0.displayName.localizedCaseInsensitiveContains(suffix)
+                    || $0.userID.localizedCaseInsensitiveContains(suffix)
+            }.prefix(6)
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            if showInChatSearch {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("Im Chat suchen…", text: $inChatSearchQuery)
+                        .textFieldStyle(.plain)
+                    if !inChatSearchQuery.isEmpty {
+                        Text("\(displayedEntries.count) Treffer")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        inChatSearchQuery = ""
+                        showInChatSearch = false
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.quaternary.opacity(0.35))
+                Divider()
+            }
+
             timelineList
             if !typingUsers.isEmpty {
                 typingBanner
@@ -59,6 +113,15 @@ struct ChatDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    showInChatSearch.toggle()
+                    if !showInChatSearch { inChatSearchQuery = "" }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .help("Im Chat suchen")
+            }
             ToolbarItem(placement: .automatic) {
                 Button(action: onOpenRoomDetails) {
                     HStack(spacing: 6) {
@@ -128,7 +191,7 @@ struct ChatDetailView: View {
                         .padding(.bottom, 6)
                     }
 
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    ForEach(Array(displayedEntries.enumerated()), id: \.element.id) { index, entry in
                         switch entry.kind {
                         case .dateDivider(let date):
                             Text(Self.formatDateDivider(date))
@@ -250,6 +313,36 @@ struct ChatDetailView: View {
 
     private var composerArea: some View {
         VStack(spacing: 0) {
+            if !activeMentionSuggestions.isEmpty && !voiceRecorder.isRecording {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(activeMentionSuggestions) { member in
+                            Button {
+                                insertMention(member)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    AvatarView(
+                                        title: member.displayName,
+                                        imageData: member.avatarURL.flatMap { senderAvatars[$0] },
+                                        size: 20
+                                    )
+                                    Text(member.displayName)
+                                        .font(.caption.weight(.medium))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(EywaTheme.pinkSoft, in: Capsule())
+                                .foregroundStyle(EywaTheme.pink)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                }
+                Divider()
+            }
+
             switch composerMode {
             case .normal:
                 EmptyView()
@@ -465,10 +558,15 @@ struct ChatDetailView: View {
         }
     }
 
+    private func insertMention(_ member: RoomMemberItem) {
+        guard let atIndex = draftText.lastIndex(of: "@") else { return }
+        draftText.replaceSubrange(atIndex..<draftText.endIndex, with: "\(member.userID) ")
+    }
+
     private func shouldShowSenderHeader(at index: Int, event: TimelineEventItem) -> Bool {
         guard !event.isOwn else { return false }
         guard index > 0 else { return true }
-        switch entries[index - 1].kind {
+        switch displayedEntries[index - 1].kind {
         case .event(let previous):
             return previous.senderID != event.senderID
         case .dateDivider, .readMarker:

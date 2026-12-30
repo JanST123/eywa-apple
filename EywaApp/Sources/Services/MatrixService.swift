@@ -132,6 +132,12 @@ final class MatrixService {
         return dir
     }
 
+    private var searchIndexDirectory: URL {
+        let dir = baseDataDirectory.appendingPathComponent("search-index", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
     private func ensureStoreDirectories() throws {
         try FileManager.default.createDirectory(at: baseDataDirectory, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: baseCacheDirectory, withIntermediateDirectories: true)
@@ -154,6 +160,7 @@ final class MatrixService {
             .autoEnableCrossSigning(autoEnableCrossSigning: true)
             .autoEnableBackups(autoEnableBackups: true)
             .threadsEnabled(enabled: true, threadSubscriptions: true)
+            .withSearchIndexStore(path: searchIndexDirectory.path, key: nil)
             .build()
     }
 

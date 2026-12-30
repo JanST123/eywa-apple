@@ -212,6 +212,7 @@ final class AppState {
         roomOpenTask = Task {
             do {
                 try await matrixService.openRoom(roomID: roomID)
+                loadActiveRoomDetails()
             } catch {
                 if !Task.isCancelled {
                     activeErrorMessage = "Chat konnte nicht geöffnet werden: \(error.localizedDescription)"

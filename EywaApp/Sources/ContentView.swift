@@ -51,6 +51,7 @@ struct ContentView: View {
                             room: room,
                             roomAvatarData: room.avatarURL.flatMap { appState.avatarCache[$0] },
                             entries: appState.timelineEntries,
+                            roomMembers: appState.activeRoomMembers,
                             typingUsers: appState.typingUsers,
                             canPaginateBackwards: appState.canPaginateBackwards,
                             isPaginating: appState.isPaginating,

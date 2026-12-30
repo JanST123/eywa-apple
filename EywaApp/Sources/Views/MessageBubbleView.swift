@@ -416,13 +416,34 @@ struct MessageBubbleView: View {
     }
 
     private func formattedText(_ raw: String) -> Text {
-        if let attributed = try? AttributedString(
+        var attributed: AttributedString
+        if let md = try? AttributedString(
             markdown: raw,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         ) {
-            return Text(attributed)
+            attributed = md
+        } else {
+            attributed = AttributedString(raw)
         }
-        return Text(raw)
+
+        // Highlight @user and #room mentions as styled pills/badges
+        let pattern = #"(?:@[A-Za-z0-9._=\-/]+(?::[A-Za-z0-9.\-]+)?|#[A-Za-z0-9._=\-/]+:[A-Za-z0-9.\-]+)"#
+        if let regex = try? NSRegularExpression(pattern: pattern) {
+            let plain = String(attributed.characters)
+            let matches = regex.matches(in: plain, range: NSRange(plain.startIndex..., in: plain))
+            for match in matches {
+                guard let swiftRange = Range(match.range, in: plain),
+                      let attrStart = AttributedString.Index(swiftRange.lowerBound, within: attributed),
+                      let attrEnd = AttributedString.Index(swiftRange.upperBound, within: attributed)
+                else { continue }
+                let attrRange = attrStart..<attrEnd
+                attributed[attrRange].font = .body.weight(.semibold)
+                attributed[attrRange].foregroundColor = event.isOwn ? .white : EywaTheme.pink
+                attributed[attrRange].backgroundColor = event.isOwn ? Color.black.opacity(0.22) : EywaTheme.pinkSoft
+            }
+        }
+
+        return Text(attributed)
     }
 
     @ViewBuilder

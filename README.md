@@ -11,19 +11,19 @@ Native **SwiftUI Multiplatform** Matrix client for **macOS** and **iOS**, built 
 ## Roadmap
 
 ### Phase 1 — Core / MVP
-- [ ] Login (`matrix.eywa.chat` default + custom homeserver, password & OIDC as needed) + Keychain/SQLite session persistence
-- [ ] Room list (Sliding Sync, unread counts, search/filter, DMs & rooms, invites)
-- [ ] Timeline (text, Markdown/HTML, inline images, **inline videos & animated GIFs**, replies, edits, redaction, reactions, read receipts, typing indicators, pagination)
-- [ ] Media sending & native fullscreen viewer (`SwiftUI` + `AVKit`)
-- [ ] E2EE & optional verification (no blocking warnings for Eywa Guard / `mautrix-whatsapp` bridge)
+- [x] Login (`matrix.eywa.chat` default + custom homeserver, password & OIDC as needed) + Keychain/SQLite session persistence
+- [x] Room list (Sliding Sync, unread counts, search/filter, DMs & rooms, invites)
+- [x] Timeline (text, Markdown/HTML, inline images, **inline videos & animated GIFs**, replies, edits, redaction, reactions, read receipts, typing indicators, pagination)
+- [x] Media sending & native fullscreen viewer (`SwiftUI` + `AVKit`)
+- [x] E2EE & optional verification (no blocking warnings for Eywa Guard / `mautrix-whatsapp` bridge)
 
 ### Phase 2 — Everyday Features
-- [ ] Threads
-- [ ] Voice messages (recording + Ogg/Opus playback + waveform)
-- [ ] Push notifications (APNs + Notification Service Extension for iOS & macOS)
-- [ ] Room management (create rooms, invite/manage members, room details, name/avatar)
-- [ ] Local full-text search (`matrix-sdk-search`)
-- [ ] Mention pills (`@user`, `#room`) & Polls
+- [x] Threads
+- [x] Voice messages (recording + Ogg/Opus playback + waveform)
+- [ ] Push notifications (APNs + Notification Service Extension for iOS & macOS — waiting for Bundle ID / APNs key + Sygnal deployment)
+- [x] Room management (create rooms, invite/manage members, room details, name/avatar)
+- [x] Local full-text search (`matrix-sdk-search` index + in-chat search)
+- [x] Mention pills (`@user`, `#room`) & Polls
 
 ### Phase 3 — Fun & Eywa Extras
 - [ ] GIF search & send (e.g. Giphy / Tenor) + Stickers
