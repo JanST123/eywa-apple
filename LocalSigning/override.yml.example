@@ -1,0 +1,5 @@
+# Copy this file to LocalSigning/override.yml and fill in your Apple Developer Team & Bundle ID.
+# Then run `xcodegen`.
+settings:
+  DEVELOPMENT_TEAM: YOUR_TEAM_ID
+  PRODUCT_BUNDLE_IDENTIFIER: com.example.eywa

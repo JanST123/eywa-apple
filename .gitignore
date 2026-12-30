@@ -1,0 +1,17 @@
+# macOS
+.DS_Store
+
+# Xcode & XcodeGen
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+
+# SwiftPM & local SDK binaries
+.build/
+.swiftpm/
+LocalPackages/
+
+# Personal signing
+LocalSigning/override.yml

@@ -1,0 +1,49 @@
+name: Eywa
+
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "15.0"
+    iOS: "18.0"
+
+settings:
+  base:
+    SWIFT_VERSION: 6
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: 1
+    PRODUCT_NAME: "Eywa"
+    DEVELOPMENT_TEAM: ""
+    PRODUCT_BUNDLE_IDENTIFIER: "chat.eywa.app"
+
+include:
+  - path: LocalSigning/override.yml
+    relativePaths: false
+
+targets:
+  Eywa:
+    type: application
+    platform: [macOS, iOS]
+    sources:
+      - path: EywaApp/Sources
+    entitlements:
+      path: EywaApp/SupportingFiles/Eywa.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-write: true
+    info:
+      path: EywaApp/SupportingFiles/Info.plist
+      properties:
+        CFBundleDisplayName: "Eywa!"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.social-networking
+        UILaunchScreen: {}
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
