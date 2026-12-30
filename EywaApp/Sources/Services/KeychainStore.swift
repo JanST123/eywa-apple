@@ -1,0 +1,105 @@
+import Foundation
+import Security
+
+struct StoredSession: Codable, Sendable, Equatable {
+    let homeserverURL: String
+    let userID: String
+    let deviceID: String
+    let accessToken: String
+    let refreshToken: String?
+    let storePassphrase: String
+    let slidingSyncVersion: String?
+}
+
+enum KeychainError: LocalizedError {
+    case encodingFailed
+    case decodingFailed
+    case unhandledStatus(OSStatus)
+
+    var errorDescription: String? {
+        switch self {
+        case .encodingFailed:
+            return "Sitzungsdaten konnten nicht kodiert werden."
+        case .decodingFailed:
+            return "Gespeicherte Sitzungsdaten konnten nicht gelesen werden."
+        case .unhandledStatus(let status):
+            return "Keychain-Fehler (Status \(status))."
+        }
+    }
+}
+
+final class KeychainStore: Sendable {
+    private let service: String
+    private let account = "primary-matrix-session"
+
+    init(service: String = Bundle.main.bundleIdentifier ?? "chat.eywa.app") {
+        self.service = service
+    }
+
+    func saveSession(_ session: StoredSession) throws {
+        guard let data = try? JSONEncoder().encode(session) else {
+            throw KeychainError.encodingFailed
+        }
+
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updateStatus == errSecItemNotFound {
+            var addQuery = query
+            addQuery.merge(attributes) { _, new in new }
+            let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+            guard addStatus == errSecSuccess else {
+                throw KeychainError.unhandledStatus(addStatus)
+            }
+        } else if updateStatus != errSecSuccess {
+            throw KeychainError.unhandledStatus(updateStatus)
+        }
+    }
+
+    func loadSession() throws -> StoredSession? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound {
+            return nil
+        }
+        guard status == errSecSuccess, let data = item as? Data else {
+            throw KeychainError.unhandledStatus(status)
+        }
+        guard let session = try? JSONDecoder().decode(StoredSession.self, from: data) else {
+            throw KeychainError.decodingFailed
+        }
+        return session
+    }
+
+    func clearSession() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
+    static func generateStorePassphrase() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return Data(bytes).base64EncodedString()
+    }
+}

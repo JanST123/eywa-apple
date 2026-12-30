@@ -72,7 +72,7 @@ cp -R "${SDK_DIR}/bindings/apple/generated/MatrixSDKFFI.xcframework" "$DEST_DIR/
 cp -R "${SDK_DIR}/bindings/apple/generated/swift/." "$DEST_DIR/Sources/MatrixRustSDK/"
 
 cat << 'EOF' > "$DEST_DIR/Package.swift"
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
@@ -87,7 +87,8 @@ let package = Package(
     targets: [
         .binaryTarget(name: "MatrixSDKFFI", path: "MatrixSDKFFI.xcframework"),
         .target(name: "MatrixRustSDK", dependencies: [.target(name: "MatrixSDKFFI")])
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )
 EOF
 

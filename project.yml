@@ -21,12 +21,20 @@ include:
   - path: LocalSigning/override.yml
     relativePaths: false
 
+packages:
+  MatrixRustSDK:
+    path: LocalPackages/MatrixRustSDK
+
 targets:
   Eywa:
     type: application
     platform: [macOS, iOS]
+    scheme: {}
     sources:
       - path: EywaApp/Sources
+    dependencies:
+      - package: MatrixRustSDK
+        product: MatrixRustSDK
     entitlements:
       path: EywaApp/SupportingFiles/Eywa.entitlements
       properties:

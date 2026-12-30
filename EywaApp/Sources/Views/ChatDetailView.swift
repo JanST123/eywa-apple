@@ -1,0 +1,393 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum ComposerMode: Equatable {
+    case normal
+    case replying(to: TimelineEventItem)
+    case editing(event: TimelineEventItem)
+}
+
+struct ChatDetailView: View {
+    let room: RoomSummaryItem
+    let roomAvatarData: Data?
+    let entries: [TimelineEntry]
+    let typingUsers: [String]
+    let canPaginateBackwards: Bool
+    let isPaginating: Bool
+    let mediaDataCache: [String: Data]
+    let mediaFileURLCache: [String: URL]
+    let loadingMediaKeys: Set<String>
+    let senderAvatars: [String: Data]
+
+    let onSendText: (_ text: String, _ replyToEventID: String?) -> Void
+    let onEditText: (_ eventID: String, _ newText: String) -> Void
+    let onRedact: (_ eventID: String) -> Void
+    let onToggleReaction: (_ eventID: String, _ key: String) -> Void
+    let onSendFile: (_ fileURL: URL) -> Void
+    let onPaginateBackwards: () -> Void
+    let onTypingChanged: (_ isTyping: Bool) -> Void
+    let onMarkRead: () -> Void
+    let onRequestMedia: (_ descriptor: MediaDescriptor) -> Void
+    let onLoadAvatar: (_ mxcURL: String) -> Void
+
+    @State private var draftText: String = ""
+    @State private var composerMode: ComposerMode = .normal
+    @State private var showFileImporter: Bool = false
+    @State private var fullscreenMedia: MediaPresentationItem?
+    @State private var lastTypingSent: Bool = false
+    @State private var typingResetTask: Task<Void, Never>?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            timelineList
+            if !typingUsers.isEmpty {
+                typingBanner
+            }
+            Divider()
+            composerArea
+        }
+        .navigationTitle(room.name)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .automatic) {
+                HStack(spacing: 6) {
+                    if room.isEncrypted {
+                        Image(systemName: "lock.fill")
+                            .font(.caption)
+                            .foregroundStyle(.teal)
+                            .help("Ende-zu-Ende verschlüsselt")
+                    }
+                    AvatarView(title: room.name, imageData: roomAvatarData, size: 26)
+                }
+            }
+        }
+        .sheet(item: $fullscreenMedia) { item in
+            FullscreenMediaView(item: item)
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.image, .movie, .mpeg4Movie, .gif, .pdf, .data],
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                onSendFile(url)
+            }
+        }
+        .onChange(of: room.id) { _, _ in
+            draftText = ""
+            composerMode = .normal
+            stopTyping()
+        }
+        .onAppear {
+            onMarkRead()
+        }
+        .onDisappear {
+            stopTyping()
+        }
+    }
+
+    private var timelineList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    if canPaginateBackwards {
+                        Button(action: onPaginateBackwards) {
+                            HStack(spacing: 6) {
+                                if isPaginating {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                }
+                                Text(isPaginating ? "Lade ältere Nachrichten…" : "Ältere Nachrichten laden")
+                                    .font(.caption)
+                            }
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 14)
+                            .background(.quaternary.opacity(0.45), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isPaginating)
+                        .padding(.top, 12)
+                        .padding(.bottom, 6)
+                    }
+
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        switch entry.kind {
+                        case .dateDivider(let date):
+                            Text(Self.formatDateDivider(date))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 4)
+                                .background(.quaternary.opacity(0.5), in: Capsule())
+                                .padding(.vertical, 8)
+
+                        case .readMarker:
+                            HStack(spacing: 8) {
+                                VStack { Divider() }
+                                Text("Neue Nachrichten")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.teal)
+                                VStack { Divider() }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 6)
+
+                        case .event(let event):
+                            let showHeader = shouldShowSenderHeader(at: index, event: event)
+                            let mediaKey = mediaKey(for: event.content)
+                            MessageBubbleView(
+                                event: event,
+                                showSenderHeader: showHeader,
+                                mediaData: mediaKey.flatMap { mediaDataCache[$0] },
+                                mediaFileURL: mediaKey.flatMap { mediaFileURLCache[$0] },
+                                isLoadingMedia: mediaKey.map { loadingMediaKeys.contains($0) } ?? false,
+                                senderAvatarData: event.senderAvatarURL.flatMap { senderAvatars[$0] },
+                                onReply: {
+                                    composerMode = .replying(to: event)
+                                },
+                                onEdit: {
+                                    if case .text(let body, _) = event.content {
+                                        draftText = body
+                                        composerMode = .editing(event: event)
+                                    }
+                                },
+                                onRedact: {
+                                    if let eventID = event.eventID {
+                                        onRedact(eventID)
+                                    }
+                                },
+                                onReact: { emoji in
+                                    if let eventID = event.eventID {
+                                        onToggleReaction(eventID, emoji)
+                                    }
+                                },
+                                onOpenFullscreen: { presentation in
+                                    fullscreenMedia = presentation
+                                },
+                                onRequestMedia: onRequestMedia
+                            )
+                            .id(entry.id)
+                            .task(id: event.senderAvatarURL) {
+                                if let url = event.senderAvatarURL {
+                                    onLoadAvatar(url)
+                                }
+                            }
+                        }
+                    }
+
+                    Color.clear
+                        .frame(height: 8)
+                        .id("timeline-bottom")
+                }
+            }
+            .defaultScrollAnchor(.bottom)
+            .onChange(of: entries.last?.id) { _, lastID in
+                if let lastID {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo(lastID, anchor: .bottom)
+                    }
+                    onMarkRead()
+                }
+            }
+        }
+    }
+
+    private var typingBanner: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "ellipsis.bubble")
+                .font(.caption)
+                .foregroundStyle(.teal)
+            Text(typingText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 5)
+    }
+
+    private var typingText: String {
+        switch typingUsers.count {
+        case 0:
+            return ""
+        case 1:
+            return "\(typingUsers[0]) schreibt…"
+        case 2:
+            return "\(typingUsers[0]) und \(typingUsers[1]) schreiben…"
+        default:
+            return "Mehrere Personen schreiben…"
+        }
+    }
+
+    private var composerArea: some View {
+        VStack(spacing: 0) {
+            switch composerMode {
+            case .normal:
+                EmptyView()
+            case .replying(let event):
+                composerContextBanner(
+                    icon: "arrowshape.turn.up.left.fill",
+                    title: "Antwort an \(event.senderDisplayName)",
+                    subtitle: event.content.previewText
+                )
+            case .editing(let event):
+                composerContextBanner(
+                    icon: "pencil",
+                    title: "Nachricht bearbeiten",
+                    subtitle: event.content.previewText
+                )
+            }
+
+            HStack(alignment: .bottom, spacing: 10) {
+                Button {
+                    showFileImporter = true
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.teal)
+                }
+                .buttonStyle(.plain)
+                .help("Bild, Video oder Datei senden")
+
+                TextField("Nachricht schreiben…", text: $draftText, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...5)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .onSubmit {
+                        sendCurrentMessage()
+                    }
+                    .onChange(of: draftText) { _, newValue in
+                        handleTypingUpdate(text: newValue)
+                    }
+
+                Button(action: sendCurrentMessage) {
+                    Image(systemName: isEditing ? "checkmark.circle.fill" : "arrow.up.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(canSend ? .teal : .secondary.opacity(0.4))
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .help(isEditing ? "Änderung speichern" : "Senden")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+    }
+
+    private func composerContextBanner(icon: String, title: String, subtitle: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(.teal)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.teal)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                if case .editing = composerMode {
+                    draftText = ""
+                }
+                composerMode = .normal
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.quaternary.opacity(0.35))
+    }
+
+    private var isEditing: Bool {
+        if case .editing = composerMode { return true }
+        return false
+    }
+
+    private var canSend: Bool {
+        !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func sendCurrentMessage() {
+        let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        switch composerMode {
+        case .normal:
+            onSendText(trimmed, nil)
+        case .replying(let event):
+            onSendText(trimmed, event.eventID)
+        case .editing(let event):
+            if let eventID = event.eventID {
+                onEditText(eventID, trimmed)
+            }
+        }
+
+        draftText = ""
+        composerMode = .normal
+        stopTyping()
+    }
+
+    private func handleTypingUpdate(text: String) {
+        let isTyping = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if isTyping && !lastTypingSent {
+            lastTypingSent = true
+            onTypingChanged(true)
+        }
+        typingResetTask?.cancel()
+        if isTyping {
+            typingResetTask = Task {
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled else { return }
+                stopTyping()
+            }
+        } else {
+            stopTyping()
+        }
+    }
+
+    private func stopTyping() {
+        typingResetTask?.cancel()
+        typingResetTask = nil
+        if lastTypingSent {
+            lastTypingSent = false
+            onTypingChanged(false)
+        }
+    }
+
+    private func shouldShowSenderHeader(at index: Int, event: TimelineEventItem) -> Bool {
+        guard !event.isOwn else { return false }
+        guard index > 0 else { return true }
+        switch entries[index - 1].kind {
+        case .event(let previous):
+            return previous.senderID != event.senderID
+        case .dateDivider, .readMarker:
+            return true
+        }
+    }
+
+    private func mediaKey(for content: TimelineContentKind) -> String? {
+        switch content {
+        case .image(let m), .video(let m), .audio(let m), .sticker(let m), .file(let m):
+            return m.cacheKey
+        default:
+            return nil
+        }
+    }
+
+    private static func formatDateDivider(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Heute" }
+        if calendar.isDateInYesterday(date) { return "Gestern" }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+}
