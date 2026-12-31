@@ -261,7 +261,7 @@ final class MatrixService {
             pushkey: pushkeyBase64,
             appId: SharedAppConfig.pushAppID
         )
-        let defaultPayload = #"{"aps":{"mutable-content":1,"sound":"default"}}"#
+        let defaultPayload = #"{"aps":{"mutable-content":1,"sound":"default","alert":{"title":"Eywa!","body":"Neue Nachricht"}}}"#
         let kind = PusherKind.http(
             data: HttpPusherData(
                 url: SharedAppConfig.pushGatewayURL,
