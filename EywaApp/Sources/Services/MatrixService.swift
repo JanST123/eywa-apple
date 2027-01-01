@@ -137,6 +137,7 @@ final class MatrixService {
     }
 
     private func ensureStoreDirectories() throws {
+        SharedAppConfig.migrateLegacyStoreIfNeeded()
         try FileManager.default.createDirectory(at: baseDataDirectory, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: baseCacheDirectory, withIntermediateDirectories: true)
     }
