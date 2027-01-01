@@ -85,6 +85,8 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: NotificationService
+          Subsystems:
+            - NSExtensionService_Subsystem
     settings:
       base:
         PRODUCT_NAME: "EywaNotificationService"
