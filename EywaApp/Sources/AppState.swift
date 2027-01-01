@@ -2,6 +2,11 @@ import Foundation
 import MatrixRustSDK
 import Observation
 import SwiftUI
+import UserNotifications
+
+#if os(macOS)
+import AppKit
+#endif
 
 @Observable
 final class AppState {
@@ -94,6 +99,7 @@ final class AppState {
             guard let self else { return }
             self.rooms = joined
             self.invites = invites
+            self.updateAppBadgeCount()
         }
 
         matrixService.onTimelineUpdated = { [weak self] roomID, entries in
@@ -200,7 +206,16 @@ final class AppState {
             loadingMediaKeys = []
             currentUserID = ""
             currentDeviceID = ""
+            updateAppBadgeCount()
         }
+    }
+
+    private func updateAppBadgeCount() {
+        let unreadCount = rooms.reduce(0) { $0 + Int($1.badgeCount) } + invites.count
+        UNUserNotificationCenter.current().setBadgeCount(unreadCount) { _ in }
+        #if os(macOS)
+        NSApplication.shared.dockTile.badgeLabel = unreadCount > 0 ? "\(unreadCount)" : nil
+        #endif
     }
 
     // MARK: - Invites

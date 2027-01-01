@@ -91,25 +91,31 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             let notificationClient = try await client.notificationClient(processSetup: .multipleProcesses)
             let status = try await notificationClient.getNotification(roomId: roomID, eventId: eventID)
 
+            let apsBadge = (content.userInfo["aps"] as? [String: Any])?["badge"] as? NSNumber
+
             switch status {
             case .event(let item):
                 let senderName = item.senderInfo.displayName ?? "Jemand"
                 let roomName = item.roomInfo.displayName
                 content.threadIdentifier = roomID
                 content.sound = .default
+                content.badge = apsBadge ?? 1
 
                 switch item.event {
                 case .invite:
                     content.title = roomName
-                    content.body = "\(senderName) hat dich eingeladen"
-                case .timeline(let timelineEvent):
+                    content.subtitle = ""
+                    content.body = "Neue Einladung von \(senderName)"
+                case .timeline:
                     if item.roomInfo.isDirect || item.roomInfo.isDm {
-                        content.title = senderName
+                        content.title = "Eywa!"
+                        content.subtitle = ""
+                        content.body = "Neue Nachricht von \(senderName)"
                     } else {
                         content.title = roomName
-                        content.subtitle = senderName
+                        content.subtitle = ""
+                        content.body = "Neue Nachricht von \(senderName)"
                     }
-                    content.body = Self.previewBody(for: timelineEvent)
                 }
 
             case .eventRedacted:
@@ -119,44 +125,11 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             case .eventNotFound, .eventFilteredOut:
                 content.title = "Eywa!"
                 content.body = "Neue Nachricht"
+                content.badge = apsBadge ?? 1
             }
         } catch {
             content.title = "Eywa!"
             content.body = "Neue Nachricht"
-        }
-    }
-
-    private static func previewBody(for event: TimelineEvent) -> String {
-        guard let eventContent = try? event.content() else {
-            return "Neue Nachricht"
-        }
-        switch eventContent {
-        case .messageLike(let msgLike):
-            switch msgLike {
-            case .roomMessage(let msgType, _):
-                switch msgType {
-                case .text(let t): return t.body
-                case .emote(let e): return "* \(e.body)"
-                case .notice(let n): return n.body
-                case .image: return "📷 Bild"
-                case .video: return "🎬 Video"
-                case .audio(let a): return a.voice != nil ? "🎤 Sprachnachricht" : "🎵 Audio"
-                case .file(let f): return "📎 \(f.filename)"
-                case .location: return "📍 Standort"
-                case .gallery: return "🖼️ Galerie"
-                case .other(_, let body): return body.isEmpty ? "Neue Nachricht" : body
-                }
-            case .sticker:
-                return "✨ Sticker"
-            case .poll(let question):
-                return "📊 Umfrage: \(question)"
-            case .roomEncrypted:
-                return "Verschlüsselte Nachricht"
-            default:
-                return "Neue Nachricht"
-            }
-        case .state:
-            return "Chat aktualisiert"
         }
     }
 }
