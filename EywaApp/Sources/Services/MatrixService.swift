@@ -150,6 +150,7 @@ final class MatrixService {
             .serverNameOrHomeserverUrl(serverNameOrUrl: normalized)
             .sessionPaths(dataPath: baseDataDirectory.path, cachePath: baseCacheDirectory.path)
             .crossProcessLockConfig(crossProcessLockConfig: .multiProcess(holderName: "eywa-app"))
+            .setSessionDelegate(sessionDelegate: MatrixSessionDelegate(keychain: keychain))
             .slidingSyncVersionBuilder(versionBuilder: .discover)
             .roomKeyRecipientStrategy(strategy: .allDevices)
             .decryptionSettings(

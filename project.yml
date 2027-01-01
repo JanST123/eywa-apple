@@ -71,6 +71,7 @@ targets:
     sources:
       - path: EywaNotificationService
       - path: EywaApp/Sources/Shared/SharedAppConfig.swift
+      - path: EywaApp/Sources/Shared/MatrixSessionDelegate.swift
       - path: EywaApp/Sources/Services/KeychainStore.swift
     dependencies:
       - package: MatrixRustSDK

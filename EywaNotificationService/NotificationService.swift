@@ -60,6 +60,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 .serverNameOrHomeserverUrl(serverNameOrUrl: stored.homeserverURL)
                 .sessionPaths(dataPath: dataDir.path, cachePath: cacheDir.path)
                 .crossProcessLockConfig(crossProcessLockConfig: .multiProcess(holderName: "eywa-nse"))
+                .setSessionDelegate(sessionDelegate: MatrixSessionDelegate(keychain: keychain))
                 .slidingSyncVersionBuilder(versionBuilder: .discover)
                 .decryptionSettings(
                     decryptionSettings: DecryptionSettings(senderDeviceTrustRequirement: .untrusted)
