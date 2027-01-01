@@ -71,7 +71,7 @@ final class PushNotificationManager: NSObject, UNUserNotificationCenterDelegate 
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .badge]
+        [.banner, .list, .sound, .badge]
     }
 
     nonisolated func userNotificationCenter(

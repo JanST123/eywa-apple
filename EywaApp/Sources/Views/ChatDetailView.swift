@@ -37,6 +37,7 @@ struct ChatDetailView: View {
     let onLoadAvatar: (_ mxcURL: String) -> Void
     let onOpenRoomDetails: () -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var draftText: String = ""
     @State private var composerMode: ComposerMode = .normal
     @State private var showFileImporter: Bool = false
@@ -160,8 +161,18 @@ struct ChatDetailView: View {
             stopTyping()
         }
         .onAppear {
-            onMarkRead()
+            markReadIfVisible()
         }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                markReadIfVisible()
+            }
+        }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            markReadIfVisible()
+        }
+        #endif
         .onDisappear {
             stopTyping()
         }
@@ -278,7 +289,7 @@ struct ChatDetailView: View {
                     withAnimation(.easeOut(duration: 0.2)) {
                         proxy.scrollTo(lastID, anchor: .bottom)
                     }
-                    onMarkRead()
+                    markReadIfVisible()
                 }
             }
         }
@@ -509,6 +520,15 @@ struct ChatDetailView: View {
 
     private var canSend: Bool {
         !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func markReadIfVisible() {
+        #if os(macOS)
+        guard NSApplication.shared.isActive else { return }
+        #else
+        guard scenePhase == .active else { return }
+        #endif
+        onMarkRead()
     }
 
     private func sendCurrentMessage() {
