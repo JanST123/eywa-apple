@@ -84,7 +84,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+          NSExtensionPrincipalClass: NotificationService
     settings:
       base:
         PRODUCT_NAME: "EywaNotificationService"
@@ -92,3 +92,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: YES
+        ENABLE_DEBUG_DYLIB: NO
+        ENABLE_PREVIEWS: NO
+        DEAD_CODE_STRIPPING: YES
+        OTHER_LDFLAGS: "-Wl,-dead_strip"

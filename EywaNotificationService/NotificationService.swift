@@ -2,6 +2,7 @@ import Foundation
 import MatrixRustSDK
 import UserNotifications
 
+@objc(NotificationService)
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var bestAttemptContent: UNMutableNotificationContent?
