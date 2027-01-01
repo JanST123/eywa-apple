@@ -1,9 +1,11 @@
 import Foundation
 import MatrixRustSDK
+import OSLog
 import UserNotifications
 
 @objc(NotificationService)
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
+    private static let logger = Logger(subsystem: "chat.eywa.app.NotificationService", category: "NSE")
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var bestAttemptContent: UNMutableNotificationContent?
     private var processingTask: Task<Void, Never>?
@@ -17,9 +19,11 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         self.bestAttemptContent = mutableContent
 
         let userInfo = request.content.userInfo
+        Self.logger.notice("didReceive keys=\(Array(userInfo.keys.map { String(describing: $0) }), privacy: .public)")
         guard let roomID = userInfo["room_id"] as? String,
               let eventID = userInfo["event_id"] as? String
         else {
+            Self.logger.error("Missing room_id or event_id in userInfo")
             contentHandler(mutableContent)
             return
         }
@@ -58,7 +62,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
 
             let client = try await ClientBuilder()
-                .serverNameOrHomeserverUrl(serverNameOrUrl: stored.homeserverURL)
+                .homeserverUrl(url: stored.homeserverURL)
                 .sessionPaths(dataPath: dataDir.path, cachePath: cacheDir.path)
                 .crossProcessLockConfig(crossProcessLockConfig: .multiProcess(holderName: "eywa-nse"))
                 .setSessionDelegate(sessionDelegate: MatrixSessionDelegate(keychain: keychain))
@@ -123,11 +127,13 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 content.body = "Eine Nachricht wurde gelöscht"
 
             case .eventNotFound, .eventFilteredOut:
+                Self.logger.notice("Notification status: notFound or filteredOut")
                 content.title = "Eywa!"
                 content.body = "Neue Nachricht"
                 content.badge = apsBadge ?? 1
             }
         } catch {
+            Self.logger.error("enrichNotification failed: \(String(describing: error), privacy: .public)")
             content.title = "Eywa!"
             content.body = "Neue Nachricht"
         }
