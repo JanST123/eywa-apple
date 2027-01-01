@@ -44,6 +44,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         EywaAppGroupID: $(EYWA_APP_GROUP_ID)
+        GiphyAPIKey: $(GIPHY_API_KEY)
         LSApplicationCategoryType: public.app-category.social-networking
         NSMicrophoneUsageDescription: "Eywa! benötigt Zugriff auf das Mikrofon, um Sprachnachrichten aufzunehmen."
         NSCameraUsageDescription: "Eywa! benötigt Zugriff auf die Kamera, um Anmelde-QR-Codes zu scannen."

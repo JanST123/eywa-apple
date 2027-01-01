@@ -192,18 +192,11 @@ struct GIFAndStickerPickerView: View {
                 Spacer()
             } else if let gifError {
                 Spacer()
-                ContentUnavailableView {
-                    Label("GIF-Suche nicht eingerichtet", systemImage: "sparkles.tv")
-                } description: {
-                    Text(gifError)
-                } actions: {
-                    Button("Einstellungen öffnen") {
-                        dismiss()
-                        onOpenSettings()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(EywaTheme.pink)
-                }
+                ContentUnavailableView(
+                    "GIF-Suche nicht verfügbar",
+                    systemImage: "sparkles.tv",
+                    description: Text(gifError)
+                )
                 Spacer()
             } else {
                 ScrollView {

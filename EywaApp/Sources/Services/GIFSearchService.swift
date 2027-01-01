@@ -1,12 +1,5 @@
 import Foundation
 
-enum GIFProvider: String, CaseIterable, Identifiable, Sendable {
-    case giphy = "Giphy"
-    case tenor = "Tenor"
-
-    var id: String { rawValue }
-}
-
 struct GIFSearchResult: Identifiable, Sendable, Equatable, Hashable {
     let id: String
     let title: String
@@ -17,39 +10,27 @@ struct GIFSearchResult: Identifiable, Sendable, Equatable, Hashable {
     let height: Int
 }
 
-/// Kid-safe (`rating=g` / `contentfilter=high`) GIF search client supporting Giphy and Tenor.
+/// Kid-safe (`rating=g`) Giphy search client using the bundled `GiphyAPIKey` from `Info.plist`
+/// (configured at build time via gitignored `LocalSigning/override.yml`).
 final class GIFSearchService: Sendable {
-    static let providerKey = "eywa.gif.provider"
-    static let apiKeyKey = "eywa.gif.apiKey"
-
-    static var currentProvider: GIFProvider {
-        get {
-            let raw = UserDefaults.standard.string(forKey: providerKey) ?? GIFProvider.giphy.rawValue
-            return GIFProvider(rawValue: raw) ?? .giphy
+    static var bundledAPIKey: String {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "GiphyAPIKey") as? String else {
+            return ""
         }
-        set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: providerKey)
-        }
-    }
-
-    static var apiKey: String {
-        get {
-            UserDefaults.standard.string(forKey: apiKeyKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        }
-        set {
-            UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: apiKeyKey)
-        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("$(") else { return "" }
+        return trimmed
     }
 
     enum SearchError: LocalizedError {
-        case missingAPIKey(GIFProvider)
+        case missingAPIKey
         case invalidURL
         case httpError(Int)
 
         var errorDescription: String? {
             switch self {
-            case .missingAPIKey(let provider):
-                return "Bitte hinterlege in den Einstellungen einen kostenlosen \(provider.rawValue)-API-Key für die GIF-Suche."
+            case .missingAPIKey:
+                return "Für diesen Build wurde kein Giphy-API-Key hinterlegt (LocalSigning/override.yml → GIPHY_API_KEY)."
             case .invalidURL:
                 return "Ungültige Suchanfrage."
             case .httpError(let code):
@@ -59,43 +40,25 @@ final class GIFSearchService: Sendable {
     }
 
     func search(query: String, limit: Int = 24) async throws -> [GIFSearchResult] {
-        let provider = Self.currentProvider
-        let key = Self.apiKey
+        let key = Self.bundledAPIKey
         guard !key.isEmpty else {
-            throw SearchError.missingAPIKey(provider)
+            throw SearchError.missingAPIKey
         }
 
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch provider {
-        case .giphy:
-            return try await searchGiphy(query: trimmed, apiKey: key, limit: limit)
-        case .tenor:
-            return try await searchTenor(query: trimmed, apiKey: key, limit: limit)
-        }
-    }
-
-    func downloadMedia(from url: URL) async throws -> Data {
-        let (data, response) = try await URLSession.shared.data(from: url)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw SearchError.httpError(http.statusCode)
-        }
-        return data
-    }
-
-    private func searchGiphy(query: String, apiKey: String, limit: Int) async throws -> [GIFSearchResult] {
         var components = URLComponents(
-            string: query.isEmpty
+            string: trimmed.isEmpty
                 ? "https://api.giphy.com/v1/gifs/trending"
                 : "https://api.giphy.com/v1/gifs/search"
         )
         var items = [
-            URLQueryItem(name: "api_key", value: apiKey),
+            URLQueryItem(name: "api_key", value: key),
             URLQueryItem(name: "limit", value: "\(limit)"),
             URLQueryItem(name: "rating", value: "g"), // Strict kid-safe G rating
             URLQueryItem(name: "lang", value: "de"),
         ]
-        if !query.isEmpty {
-            items.append(URLQueryItem(name: "q", value: query))
+        if !trimmed.isEmpty {
+            items.append(URLQueryItem(name: "q", value: trimmed))
         }
         components?.queryItems = items
         guard let url = components?.url else { throw SearchError.invalidURL }
@@ -127,54 +90,14 @@ final class GIFSearchService: Sendable {
         }
     }
 
-    private func searchTenor(query: String, apiKey: String, limit: Int) async throws -> [GIFSearchResult] {
-        var components = URLComponents(
-            string: query.isEmpty
-                ? "https://tenor.googleapis.com/v2/featured"
-                : "https://tenor.googleapis.com/v2/search"
-        )
-        var items = [
-            URLQueryItem(name: "key", value: apiKey),
-            URLQueryItem(name: "client_key", value: "eywa-apple"),
-            URLQueryItem(name: "limit", value: "\(limit)"),
-            URLQueryItem(name: "contentfilter", value: "high"), // Strict kid-safe filter
-            URLQueryItem(name: "locale", value: "de_DE"),
-            URLQueryItem(name: "media_filter", value: "tinygif,mp4,gif"),
-        ]
-        if !query.isEmpty {
-            items.append(URLQueryItem(name: "q", value: query))
-        }
-        components?.queryItems = items
-        guard let url = components?.url else { throw SearchError.invalidURL }
-
+    func downloadMedia(from url: URL) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(from: url)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw SearchError.httpError(http.statusCode)
         }
-
-        let decoded = try JSONDecoder().decode(TenorResponse.self, from: data)
-        return decoded.results.compactMap { item in
-            let preview = item.media_formats["tinygif"] ?? item.media_formats["gif"]
-            let mp4 = item.media_formats["mp4"]
-            let gif = item.media_formats["gif"]
-            guard let previewURL = preview.flatMap({ URL(string: $0.url) }) else { return nil }
-            let chosen = mp4 ?? gif
-            guard let mediaURL = chosen.flatMap({ URL(string: $0.url) }) else { return nil }
-            let dims = chosen?.dims ?? [320, 240]
-            return GIFSearchResult(
-                id: item.id,
-                title: item.content_description.isEmpty ? "GIF" : item.content_description,
-                previewURL: previewURL,
-                mediaURL: mediaURL,
-                isMP4: mp4 != nil,
-                width: dims.first ?? 320,
-                height: dims.count > 1 ? dims[1] : 240
-            )
-        }
+        return data
     }
 }
-
-// MARK: - API Response Models
 
 private nonisolated struct GiphyResponse: Decodable {
     let data: [GiphyItem]
@@ -199,19 +122,4 @@ private nonisolated struct GiphyAsset: Decodable {
     let mp4: String?
     let width: String?
     let height: String?
-}
-
-private nonisolated struct TenorResponse: Decodable {
-    let results: [TenorItem]
-}
-
-private nonisolated struct TenorItem: Decodable {
-    let id: String
-    let content_description: String
-    let media_formats: [String: TenorFormat]
-}
-
-private nonisolated struct TenorFormat: Decodable {
-    let url: String
-    let dims: [Int]?
 }
