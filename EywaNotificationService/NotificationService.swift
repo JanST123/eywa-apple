@@ -95,7 +95,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             let notificationClient = try await client.notificationClient(processSetup: .multipleProcesses)
             let status = try await notificationClient.getNotification(roomId: roomID, eventId: eventID)
 
-            let apsBadge = (content.userInfo["aps"] as? [String: Any])?["badge"] as? NSNumber
+            let apsBadge = (content.userInfo["unread_count"] as? NSNumber)
+                ?? (content.userInfo["aps"] as? [String: Any])?["badge"] as? NSNumber
 
             switch status {
             case .event(let item):

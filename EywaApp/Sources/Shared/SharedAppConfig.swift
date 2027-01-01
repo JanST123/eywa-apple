@@ -2,9 +2,18 @@ import Foundation
 
 nonisolated enum SharedAppConfig {
     static let bundleID = "chat.eywa.app"
-    static let appGroupID = "group.chat.eywa.app"
     static let keychainService = "chat.eywa.app"
     static let pushGatewayURL = "https://push.eywa.chat/_matrix/push/v1/notify"
+
+    static var appGroupID: String {
+        if let configured = Bundle.main.object(forInfoDictionaryKey: "EywaAppGroupID") as? String,
+           !configured.isEmpty,
+           !configured.contains("$(")
+        {
+            return configured
+        }
+        return "group.chat.eywa.app"
+    }
 
     /// Uses `chat.eywa.app.dev` (APNs Sandbox) in Debug builds and `chat.eywa.app` (APNs Production) in Release builds.
     static var pushAppID: String {
