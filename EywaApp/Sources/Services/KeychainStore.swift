@@ -36,17 +36,26 @@ nonisolated final class KeychainStore: Sendable {
         self.service = service
     }
 
+    private func baseQuery(useDataProtection: Bool) -> [String: Any] {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        #if os(macOS)
+        if useDataProtection {
+            query[kSecUseDataProtectionKeychain as String] = true
+        }
+        #endif
+        return query
+    }
+
     func saveSession(_ session: StoredSession) throws {
         guard let data = try? JSONEncoder().encode(session) else {
             throw KeychainError.encodingFailed
         }
 
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-
+        let query = baseQuery(useDataProtection: true)
         let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
@@ -66,13 +75,26 @@ nonisolated final class KeychainStore: Sendable {
     }
 
     func loadSession() throws -> StoredSession? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
+        if let session = try loadFromKeychain(useDataProtection: true) {
+            return session
+        }
+
+        #if os(macOS)
+        // One-time migration from legacy macOS login Keychain into Data Protection Keychain
+        // so the Notification Service Extension can read the shared session without UI interaction.
+        if let legacySession = try? loadFromKeychain(useDataProtection: false) {
+            try? saveSession(legacySession)
+            return legacySession
+        }
+        #endif
+
+        return nil
+    }
+
+    private func loadFromKeychain(useDataProtection: Bool) throws -> StoredSession? {
+        var query = baseQuery(useDataProtection: useDataProtection)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
 
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
@@ -89,12 +111,10 @@ nonisolated final class KeychainStore: Sendable {
     }
 
     func clearSession() {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
+        SecItemDelete(baseQuery(useDataProtection: true) as CFDictionary)
+        #if os(macOS)
+        SecItemDelete(baseQuery(useDataProtection: false) as CFDictionary)
+        #endif
     }
 
     static func generateStorePassphrase() -> String {

@@ -75,6 +75,8 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.application-groups:
           - group.chat.eywa.app
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)chat.eywa.app
     info:
       path: EywaNotificationService/Info.plist
       properties:
