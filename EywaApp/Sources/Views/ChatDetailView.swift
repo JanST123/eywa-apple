@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -44,6 +45,8 @@ struct ChatDetailView: View {
     @State private var draftText: String = ""
     @State private var composerMode: ComposerMode = .normal
     @State private var showFileImporter: Bool = false
+    @State private var showPhotosPicker: Bool = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showCreatePoll: Bool = false
     @State private var showStickerGIFPicker: Bool = false
     @State private var showInChatSearch: Bool = false
@@ -164,6 +167,18 @@ struct ChatDetailView: View {
         ) { result in
             if case .success(let urls) = result, let url = urls.first {
                 onSendFile(url)
+            }
+        }
+        .photosPicker(
+            isPresented: $showPhotosPicker,
+            selection: $selectedPhotoItem,
+            matching: .any(of: [.images, .videos])
+        )
+        .onChange(of: selectedPhotoItem) { _, newItem in
+            guard let newItem else { return }
+            selectedPhotoItem = nil
+            Task {
+                await handlePickedPhotoItem(newItem)
             }
         }
         .onChange(of: room.id) { _, _ in
@@ -388,9 +403,14 @@ struct ChatDetailView: View {
                 HStack(alignment: .bottom, spacing: 10) {
                     Menu {
                         Button {
+                            showPhotosPicker = true
+                        } label: {
+                            Label("Foto oder Video aus Mediathek", systemImage: "photo.on.rectangle.angled")
+                        }
+                        Button {
                             showFileImporter = true
                         } label: {
-                            Label("Bild, Video oder Datei", systemImage: "photo.on.rectangle")
+                            Label("Datei auswählen", systemImage: "doc")
                         }
                         Button {
                             showStickerGIFPicker = true
@@ -555,6 +575,20 @@ struct ChatDetailView: View {
         guard scenePhase == .active else { return }
         #endif
         onMarkRead()
+    }
+
+    private func handlePickedPhotoItem(_ item: PhotosPickerItem) async {
+        let supportedType = item.supportedContentTypes.first ?? .jpeg
+        let ext = supportedType.preferredFilenameExtension ?? (supportedType.conforms(to: .movie) ? "mp4" : "jpg")
+        guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eywa-pick-\(UUID().uuidString).\(ext)")
+        do {
+            try data.write(to: tempURL)
+            onSendFile(tempURL)
+        } catch {
+            // Ignore write errors
+        }
     }
 
     private func sendCurrentMessage() {
