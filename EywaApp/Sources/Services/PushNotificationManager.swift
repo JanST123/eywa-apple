@@ -14,6 +14,7 @@ final class PushNotificationManager: NSObject, UNUserNotificationCenterDelegate 
 
     var authorizationStatus: UNAuthorizationStatus = .notDetermined
     var pushTokenBase64: String?
+    var isPusherRegisteredOnServer: Bool = false
     var lastRegistrationError: String?
 
     var onPushTokenReceived: ((String) -> Void)?

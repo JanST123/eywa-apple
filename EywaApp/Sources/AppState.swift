@@ -132,7 +132,10 @@ final class AppState {
         Task {
             do {
                 try await matrixService.registerPushToken(token)
+                PushNotificationManager.shared.isPusherRegisteredOnServer = true
+                PushNotificationManager.shared.lastRegistrationError = nil
             } catch {
+                PushNotificationManager.shared.isPusherRegisteredOnServer = false
                 PushNotificationManager.shared.lastRegistrationError = error.localizedDescription
             }
         }

@@ -30,8 +30,12 @@ struct SettingsView: View {
                     LabeledContent("Push-Gateway", value: "push.eywa.chat")
                     LabeledContent("App-ID", value: SharedAppConfig.pushAppID)
                     LabeledContent(
-                        "Status",
-                        value: push.pushTokenBase64 != nil ? "Registriert" : "Ausstehend"
+                        "APNs-Token",
+                        value: push.pushTokenBase64 != nil ? "Empfangen" : "Ausstehend"
+                    )
+                    LabeledContent(
+                        "Matrix-Pusher",
+                        value: push.isPusherRegisteredOnServer ? "Aktiv" : "Nicht registriert"
                     )
                     if let error = push.lastRegistrationError {
                         Text(error)
