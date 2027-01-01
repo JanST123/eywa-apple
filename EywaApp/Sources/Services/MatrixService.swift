@@ -847,6 +847,81 @@ final class MatrixService {
         try await handle.join()
     }
 
+    func sendGIF(_ item: GIFSearchResult) async throws {
+        guard let timeline = activeTimeline else { throw MatrixServiceError.timelineNotReady }
+        let service = GIFSearchService()
+        let data = try await service.downloadMedia(from: item.mediaURL)
+
+        if item.isMP4 {
+            let params = UploadParameters(
+                source: .data(bytes: data, filename: "\(item.id).mp4"),
+                caption: nil,
+                formattedCaption: nil,
+                mentions: nil,
+                inReplyTo: nil,
+                extraContentJson: #"{"info":{"fi.mau.gif":true}}"#
+            )
+            let info = VideoInfo(
+                duration: nil,
+                height: UInt64(item.height),
+                width: UInt64(item.width),
+                mimetype: "video/mp4",
+                size: UInt64(data.count),
+                thumbnailInfo: nil,
+                thumbnailSource: nil,
+                blurhash: nil,
+                circle: false
+            )
+            let handle = try timeline.sendVideo(params: params, thumbnailSource: nil, videoInfo: info)
+            try await handle.join()
+        } else {
+            let params = UploadParameters(
+                source: .data(bytes: data, filename: "\(item.id).gif"),
+                caption: nil,
+                formattedCaption: nil,
+                mentions: nil,
+                inReplyTo: nil,
+                extraContentJson: nil
+            )
+            let info = ImageInfo(
+                height: UInt64(item.height),
+                width: UInt64(item.width),
+                mimetype: "image/gif",
+                size: UInt64(data.count),
+                thumbnailInfo: nil,
+                thumbnailSource: nil,
+                blurhash: nil,
+                isAnimated: true
+            )
+            let handle = try timeline.sendImage(params: params, thumbnailSource: nil, imageInfo: info)
+            try await handle.join()
+        }
+    }
+
+    func sendSticker(data: Data, label: String) async throws {
+        guard let timeline = activeTimeline else { throw MatrixServiceError.timelineNotReady }
+        let params = UploadParameters(
+            source: .data(bytes: data, filename: "sticker-\(label.lowercased()).png"),
+            caption: nil,
+            formattedCaption: nil,
+            mentions: nil,
+            inReplyTo: nil,
+            extraContentJson: nil
+        )
+        let info = ImageInfo(
+            height: 512,
+            width: 512,
+            mimetype: "image/png",
+            size: UInt64(data.count),
+            thumbnailInfo: nil,
+            thumbnailSource: nil,
+            blurhash: nil,
+            isAnimated: false
+        )
+        let handle = try timeline.sendImage(params: params, thumbnailSource: nil, imageInfo: info)
+        try await handle.join()
+    }
+
     func setTyping(_ isTyping: Bool) async {
         try? await activeRoom?.typingNotice(isTyping: isTyping)
     }

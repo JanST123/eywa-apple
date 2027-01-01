@@ -46,6 +46,11 @@ targets:
         EywaAppGroupID: $(EYWA_APP_GROUP_ID)
         LSApplicationCategoryType: public.app-category.social-networking
         NSMicrophoneUsageDescription: "Eywa! benötigt Zugriff auf das Mikrofon, um Sprachnachrichten aufzunehmen."
+        NSCameraUsageDescription: "Eywa! benötigt Zugriff auf die Kamera, um Anmelde-QR-Codes zu scannen."
+        CFBundleURLTypes:
+          - CFBundleURLName: "chat.eywa.app"
+            CFBundleURLSchemes:
+              - eywa
         UILaunchScreen: {}
     settings:
       base:

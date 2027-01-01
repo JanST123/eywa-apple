@@ -2,14 +2,17 @@ import SwiftUI
 
 struct LoginView: View {
     let defaultHomeserver: String
+    let pendingLoginLink: EywaLoginLink?
     let isBusy: Bool
     let errorMessage: String?
     let onSignIn: (_ homeserver: String, _ username: String, _ password: String) -> Void
+    let onQRLoginLink: (EywaLoginLink) -> Void
 
     @State private var username: String = ""
     @State private var password: String = ""
     @State private var homeserver: String
     @State private var showServerOptions: Bool = false
+    @State private var showQRScanner: Bool = false
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -20,15 +23,21 @@ struct LoginView: View {
 
     init(
         defaultHomeserver: String = EywaGuardPolicy.defaultServerDisplay,
+        pendingLoginLink: EywaLoginLink? = nil,
         isBusy: Bool,
         errorMessage: String?,
-        onSignIn: @escaping (_ homeserver: String, _ username: String, _ password: String) -> Void
+        onSignIn: @escaping (_ homeserver: String, _ username: String, _ password: String) -> Void,
+        onQRLoginLink: @escaping (EywaLoginLink) -> Void = { _ in }
     ) {
         self.defaultHomeserver = defaultHomeserver
+        self.pendingLoginLink = pendingLoginLink
         self.isBusy = isBusy
         self.errorMessage = errorMessage
         self.onSignIn = onSignIn
-        _homeserver = State(initialValue: defaultHomeserver)
+        self.onQRLoginLink = onQRLoginLink
+        _homeserver = State(initialValue: pendingLoginLink?.homeserver ?? defaultHomeserver)
+        _username = State(initialValue: pendingLoginLink?.username ?? "")
+        _password = State(initialValue: pendingLoginLink?.password ?? "")
     }
 
     private var canSubmit: Bool {
@@ -130,6 +139,15 @@ struct LoginView: View {
                 .disabled(!canSubmit)
                 .keyboardShortcut(.defaultAction)
 
+                Button {
+                    showQRScanner = true
+                } label: {
+                    Label("Mit QR-Code oder Link anmelden", systemImage: "qrcode.viewfinder")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isBusy)
+
                 HStack(spacing: 8) {
                     Image(systemName: "shield.lefthalf.filled")
                         .foregroundStyle(EywaTheme.pink)
@@ -145,7 +163,22 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
         }
         .onAppear {
-            focusedField = .username
+            focusedField = username.isEmpty ? .username : .password
+        }
+        .onChange(of: pendingLoginLink) { _, link in
+            guard let link else { return }
+            homeserver = link.homeserver
+            username = link.username
+            if let pw = link.password, !pw.isEmpty {
+                password = pw
+            } else {
+                focusedField = .password
+            }
+        }
+        .sheet(isPresented: $showQRScanner) {
+            QRScannerSheet { link in
+                onQRLoginLink(link)
+            }
         }
     }
 

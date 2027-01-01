@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Binding var strictSecurityMode: Bool
     let onSignOut: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var gifProvider: GIFProvider = GIFSearchService.currentProvider
+    @State private var gifAPIKey: String = GIFSearchService.apiKey
 
     var body: some View {
         NavigationStack {
@@ -45,6 +47,26 @@ struct SettingsView: View {
                     Button("Push neu registrieren") {
                         push.requestAuthorizationAndRegister()
                     }
+                }
+
+                Section {
+                    Picker("Anbieter", selection: $gifProvider) {
+                        ForEach(GIFProvider.allCases) { provider in
+                            Text(provider.rawValue).tag(provider)
+                        }
+                    }
+                    .onChange(of: gifProvider) { _, newValue in
+                        GIFSearchService.currentProvider = newValue
+                    }
+
+                    SecureField("API-Key (optional)", text: $gifAPIKey)
+                        .onChange(of: gifAPIKey) { _, newValue in
+                            GIFSearchService.apiKey = newValue
+                        }
+                } header: {
+                    Text("GIF-Suche (kinderfreundlich)")
+                } footer: {
+                    Text("Sucht immer mit strengem Kinder-Filter (G-Rating / High). Kostenlose Keys gibt es bei Giphy oder Tenor.")
                 }
 
                 Section {

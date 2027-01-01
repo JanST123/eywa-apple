@@ -16,6 +16,7 @@ final class AppState {
     var isSignedIn: Bool = false
     var isSigningIn: Bool = false
     var loginError: String?
+    var pendingLoginLink: EywaLoginLink?
 
     var currentUserID: String = ""
     var currentDeviceID: String = ""
@@ -183,11 +184,25 @@ final class AppState {
                 currentUserID = matrixService.currentUserID
                 currentDeviceID = matrixService.currentDeviceID
                 homeserverURL = matrixService.currentHomeserverURL
+                pendingLoginLink = nil
                 isSignedIn = true
                 registerPushNotifications()
             } catch {
                 loginError = "Anmeldung fehlgeschlagen: \(error.localizedDescription)"
             }
+        }
+    }
+
+    func handleIncomingURL(_ url: URL) {
+        guard let link = EywaLoginLink.parse(url) else { return }
+        applyLoginLink(link)
+    }
+
+    func applyLoginLink(_ link: EywaLoginLink) {
+        guard !isSignedIn else { return }
+        pendingLoginLink = link
+        if let password = link.password, !password.isEmpty {
+            signIn(homeserver: link.homeserver, username: link.username, password: password)
         }
     }
 
@@ -400,6 +415,27 @@ final class AppState {
                 try await matrixService.sendVoiceMessage(fileURL: fileURL, duration: duration, waveform: waveform)
             } catch {
                 activeErrorMessage = "Sprachnachricht konnte nicht gesendet werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func sendGIF(_ item: GIFSearchResult) {
+        Task {
+            do {
+                try await matrixService.sendGIF(item)
+            } catch {
+                activeErrorMessage = "GIF konnte nicht gesendet werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func sendSticker(_ sticker: EywaStickerItem) {
+        guard let pngData = sticker.renderPNGData() else { return }
+        Task {
+            do {
+                try await matrixService.sendSticker(data: pngData, label: sticker.label)
+            } catch {
+                activeErrorMessage = "Sticker konnte nicht gesendet werden: \(error.localizedDescription)"
             }
         }
     }

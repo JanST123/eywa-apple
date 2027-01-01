@@ -30,6 +30,9 @@ struct ChatDetailView: View {
     let onEndPoll: (_ pollEventID: String, _ fallbackText: String) -> Void
     let onSendFile: (_ fileURL: URL) -> Void
     let onSendVoiceMessage: (_ fileURL: URL, _ duration: TimeInterval, _ waveform: [Float]) -> Void
+    let onSendGIF: (_ item: GIFSearchResult) -> Void
+    let onSendSticker: (_ sticker: EywaStickerItem) -> Void
+    let onOpenSettings: () -> Void
     let onPaginateBackwards: () -> Void
     let onTypingChanged: (_ isTyping: Bool) -> Void
     let onMarkRead: () -> Void
@@ -42,6 +45,7 @@ struct ChatDetailView: View {
     @State private var composerMode: ComposerMode = .normal
     @State private var showFileImporter: Bool = false
     @State private var showCreatePoll: Bool = false
+    @State private var showStickerGIFPicker: Bool = false
     @State private var showInChatSearch: Bool = false
     @State private var inChatSearchQuery: String = ""
     @State private var fullscreenMedia: MediaPresentationItem?
@@ -145,6 +149,13 @@ struct ChatDetailView: View {
             CreatePollSheet { question, answers, isDisclosed in
                 onCreatePoll(question, answers, isDisclosed)
             }
+        }
+        .sheet(isPresented: $showStickerGIFPicker) {
+            GIFAndStickerPickerView(
+                onSelectGIF: onSendGIF,
+                onSelectSticker: onSendSticker,
+                onOpenSettings: onOpenSettings
+            )
         }
         .fileImporter(
             isPresented: $showFileImporter,
@@ -382,6 +393,11 @@ struct ChatDetailView: View {
                             Label("Bild, Video oder Datei", systemImage: "photo.on.rectangle")
                         }
                         Button {
+                            showStickerGIFPicker = true
+                        } label: {
+                            Label("Sticker & GIFs", systemImage: "face.smiling")
+                        }
+                        Button {
                             showCreatePoll = true
                         } label: {
                             Label("Umfrage erstellen", systemImage: "chart.bar.fill")
@@ -393,7 +409,17 @@ struct ChatDetailView: View {
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
-                    .help("Anhang oder Umfrage hinzufügen")
+                    .help("Anhang, Sticker, GIF oder Umfrage hinzufügen")
+
+                    Button {
+                        showStickerGIFPicker = true
+                    } label: {
+                        Image(systemName: "face.smiling")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Sticker & GIFs")
 
                     TextField("Nachricht schreiben…", text: $draftText, axis: .vertical)
                         .textFieldStyle(.plain)

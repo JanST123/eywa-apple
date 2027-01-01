@@ -22,11 +22,16 @@ struct ContentView: View {
             } else if !appState.isSignedIn {
                 LoginView(
                     defaultHomeserver: EywaGuardPolicy.defaultServerDisplay,
+                    pendingLoginLink: appState.pendingLoginLink,
                     isBusy: appState.isSigningIn,
-                    errorMessage: appState.loginError
-                ) { homeserver, username, password in
-                    appState.signIn(homeserver: homeserver, username: username, password: password)
-                }
+                    errorMessage: appState.loginError,
+                    onSignIn: { homeserver, username, password in
+                        appState.signIn(homeserver: homeserver, username: username, password: password)
+                    },
+                    onQRLoginLink: { link in
+                        appState.applyLoginLink(link)
+                    }
+                )
             } else {
                 NavigationSplitView {
                     RoomListView(
@@ -88,6 +93,15 @@ struct ContentView: View {
                             },
                             onSendVoiceMessage: { url, duration, waveform in
                                 appState.sendVoiceMessage(fileURL: url, duration: duration, waveform: waveform)
+                            },
+                            onSendGIF: { item in
+                                appState.sendGIF(item)
+                            },
+                            onSendSticker: { sticker in
+                                appState.sendSticker(sticker)
+                            },
+                            onOpenSettings: {
+                                showSettings = true
                             },
                             onPaginateBackwards: {
                                 appState.paginateBackwards()

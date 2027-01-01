@@ -14,6 +14,9 @@ struct EywaApp: App {
             ContentView()
                 .environment(appState)
                 .tint(EywaTheme.pink)
+                .onOpenURL { url in
+                    appState.handleIncomingURL(url)
+                }
                 #if os(macOS)
                 .frame(minWidth: 760, minHeight: 520)
                 #endif

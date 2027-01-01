@@ -26,8 +26,8 @@ Native **SwiftUI Multiplatform** Matrix client for **macOS** and **iOS**, built 
 - [x] Mention pills (`@user`, `#room`) & Polls
 
 ### Phase 3 — Fun & Eywa Extras
-- [ ] GIF search & send (e.g. Giphy / Tenor) + Stickers
-- [ ] Eywa-specific integrations (coordinated with `eywa.chat`)
+- [x] GIF search & send (kid-safe Giphy/Tenor search + `fi.mau.gif` MP4/GIF sending) + built-in Eywa Sticker Pack
+- [x] Eywa-specific integrations (`eywa://login` Deep-Link & QR-Code onboarding coordinated with `eywa.chat`)
 
 ## Setup
 
