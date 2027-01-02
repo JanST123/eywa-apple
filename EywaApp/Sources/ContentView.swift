@@ -141,15 +141,13 @@ struct ContentView: View {
                     )
                 }
                 .sheet(isPresented: $showCreateRoom) {
-                    CreateRoomSheet { name, topic, isDirect, isEncrypted, invites in
-                        appState.createRoom(
-                            name: name,
-                            topic: topic,
-                            isDirect: isDirect,
-                            isEncrypted: isEncrypted,
-                            invites: invites
-                        )
-                    }
+                    CreateRoomSheet(
+                        contactsService: appState.contactsService,
+                        onStartDirectChat: { appState.startDirectChat(with: $0) },
+                        onCreateGroup: { name, recipients in
+                            appState.createGroup(name: name, recipients: recipients)
+                        }
+                    )
                 }
                 .sheet(isPresented: $showRoomDetails) {
                     if let room = appState.selectedRoom {
@@ -162,9 +160,10 @@ struct ContentView: View {
                             isLoadingMembers: appState.isLoadingRoomMembers,
                             muteOption: appState.activeRoomMuteOption,
                             muteUntil: appState.activeRoomMuteUntil,
+                            contactsService: appState.contactsService,
                             onUpdateName: { appState.updateActiveRoomName($0) },
                             onUploadAvatar: { appState.uploadActiveRoomAvatar(at: $0) },
-                            onInviteUser: { appState.inviteUserToActiveRoom($0) },
+                            onInviteRecipient: { appState.inviteRecipientToActiveRoom($0) },
                             onSelectMuteOption: { appState.setActiveRoomMuteOption($0) },
                             onLeaveRoom: { appState.leaveActiveRoom() },
                             onLoadAvatar: { appState.loadAvatar(mxcURL: $0) }

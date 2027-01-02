@@ -549,6 +549,162 @@ final class MatrixService {
         try await room.inviteUserById(userId: userID)
     }
 
+    func inviteRecipientToActiveRoom(_ recipient: ChatRecipient) async throws {
+        switch recipient {
+        case .matrixID(let userID):
+            try await inviteUserToActiveRoom(userID)
+        case .phone(_, _, let normalizedPhone, _):
+            // Ensure WhatsApp ghost user exists via mautrix-whatsapp before inviting
+            try? await sendWhatsAppBotCommand("resolve-identifier \(normalizedPhone)")
+            try? await Task.sleep(for: .milliseconds(800))
+            guard let ghostID = recipient.whatsappGhostMXID else {
+                throw MatrixServiceError.roomNotFound
+            }
+            try await inviteUserToActiveRoom(ghostID)
+        }
+    }
+
+    /// Starts a direct chat with a Matrix user or via the `mautrix-whatsapp` bridge for a phone number.
+    /// Returns an immediately available room ID when created/found, or `nil` if the bridge will send an invite asynchronously.
+    func startDirectChat(with recipient: ChatRecipient) async throws -> String? {
+        switch recipient {
+        case .matrixID(let userID):
+            return try await createRoom(
+                name: "",
+                topic: nil,
+                isDirect: true,
+                isEncrypted: true,
+                invites: [userID]
+            )
+
+        case .phone(_, _, let normalizedPhone, _):
+            if let ghostID = recipient.whatsappGhostMXID,
+               let existingID = await findExistingDirectRoom(withUserID: ghostID)
+            {
+                return existingID
+            }
+
+            try await sendWhatsAppBotCommand("start-chat \(normalizedPhone)")
+
+            // Give the bridge a moment to invite/open the portal room
+            if let ghostID = recipient.whatsappGhostMXID {
+                for _ in 0..<8 {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if let roomID = await findAndAcceptInvitedOrJoinedDirectRoom(withUserID: ghostID) {
+                        return roomID
+                    }
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Creates a group chat with the given recipients (WhatsApp phone numbers and/or Matrix IDs).
+    func createGroup(name: String, recipients: [ChatRecipient]) async throws -> String {
+        var invites: [String] = []
+        var phoneNumbers: [String] = []
+
+        for recipient in recipients {
+            switch recipient {
+            case .matrixID(let id):
+                invites.append(id)
+            case .phone(_, _, let normalizedPhone, _):
+                phoneNumbers.append(normalizedPhone)
+                if let ghostID = recipient.whatsappGhostMXID {
+                    invites.append(ghostID)
+                }
+            }
+        }
+
+        if !phoneNumbers.isEmpty {
+            for phone in phoneNumbers {
+                try? await sendWhatsAppBotCommand("resolve-identifier \(phone)")
+            }
+            try? await Task.sleep(for: .milliseconds(800))
+        }
+
+        return try await createRoom(
+            name: name,
+            topic: nil,
+            isDirect: false,
+            isEncrypted: true,
+            invites: invites
+        )
+    }
+
+    private func sendWhatsAppBotCommand(_ command: String) async throws {
+        guard let client else { throw MatrixServiceError.notSignedIn }
+        let botRoom = try await ensureWhatsAppBotRoom(client: client)
+        let timeline = try await botRoom.timeline()
+        let content = messageEventContentFromMarkdown(md: command)
+        _ = try await timeline.send(msg: content)
+    }
+
+    private func ensureWhatsAppBotRoom(client: Client) async throws -> Room {
+        if let existingID = await findExistingDirectRoom(withUserID: EywaGuardPolicy.whatsappBotUserID),
+           let room = resolveRoom(roomID: existingID)
+        {
+            return room
+        }
+
+        let newRoomID = try await createRoom(
+            name: "",
+            topic: nil,
+            isDirect: true,
+            isEncrypted: true,
+            invites: [EywaGuardPolicy.whatsappBotUserID]
+        )
+
+        for _ in 0..<10 {
+            if let room = resolveRoom(roomID: newRoomID) {
+                return room
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        throw MatrixServiceError.roomNotFound
+    }
+
+    private func findExistingDirectRoom(withUserID targetUserID: String) async -> String? {
+        let lowerTarget = targetUserID.lowercased()
+        for (roomID, room) in roomMap {
+            guard let info = try? await room.roomInfo(),
+                  info.membership == .joined,
+                  info.joinedMembersCount + info.invitedMembersCount <= 2
+            else { continue }
+
+            if info.heroes.contains(where: { $0.userId.lowercased() == lowerTarget }) {
+                return roomID
+            }
+            if let iterator = try? await room.members(),
+               let chunk = iterator.nextChunk(chunkSize: 10),
+               chunk.contains(where: { $0.userId.lowercased() == lowerTarget })
+            {
+                return roomID
+            }
+        }
+        return nil
+    }
+
+    private func findAndAcceptInvitedOrJoinedDirectRoom(withUserID targetUserID: String) async -> String? {
+        let lowerTarget = targetUserID.lowercased()
+        for (roomID, room) in roomMap {
+            guard let info = try? await room.roomInfo() else { continue }
+            guard info.joinedMembersCount + info.invitedMembersCount <= 3 else { continue }
+
+            let matchesHero = info.heroes.contains(where: { $0.userId.lowercased() == lowerTarget })
+            let matchesInviter = info.inviter?.userId.lowercased() == lowerTarget
+            guard matchesHero || matchesInviter else { continue }
+
+            if info.membership == .invited {
+                try? await room.join()
+                return roomID
+            } else if info.membership == .joined {
+                return roomID
+            }
+        }
+        return nil
+    }
+
     func leaveActiveRoom() async throws {
         guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
         try await room.leave()

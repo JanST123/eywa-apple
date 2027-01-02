@@ -49,6 +49,7 @@ targets:
         LSApplicationCategoryType: public.app-category.social-networking
         NSMicrophoneUsageDescription: "Eywa! benötigt Zugriff auf das Mikrofon, um Sprachnachrichten aufzunehmen."
         NSCameraUsageDescription: "Eywa! benötigt Zugriff auf die Kamera, um Anmelde-QR-Codes zu scannen."
+        NSContactsUsageDescription: "Eywa! benötigt Zugriff auf deine Kontakte, um neue Chats zu starten und Kontakte einzuladen."
         CFBundleURLTypes:
           - CFBundleURLName: "chat.eywa.app"
             CFBundleURLSchemes:

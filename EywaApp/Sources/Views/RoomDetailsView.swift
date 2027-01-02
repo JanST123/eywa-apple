@@ -10,17 +10,18 @@ struct RoomDetailsView: View {
     let isLoadingMembers: Bool
     let muteOption: RoomMuteOption
     let muteUntil: Date?
+    let contactsService: ContactsService
 
     let onUpdateName: (String) -> Void
     let onUploadAvatar: (URL) -> Void
-    let onInviteUser: (String) -> Void
+    let onInviteRecipient: (ChatRecipient) -> Void
     let onSelectMuteOption: (RoomMuteOption) -> Void
     let onLeaveRoom: () -> Void
     let onLoadAvatar: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var editedName: String
-    @State private var inviteUserID: String = ""
+    @State private var inviteQuery: String = ""
     @State private var showAvatarPicker: Bool = false
     @State private var confirmLeave: Bool = false
 
@@ -33,9 +34,10 @@ struct RoomDetailsView: View {
         isLoadingMembers: Bool,
         muteOption: RoomMuteOption,
         muteUntil: Date?,
+        contactsService: ContactsService,
         onUpdateName: @escaping (String) -> Void,
         onUploadAvatar: @escaping (URL) -> Void,
-        onInviteUser: @escaping (String) -> Void,
+        onInviteRecipient: @escaping (ChatRecipient) -> Void,
         onSelectMuteOption: @escaping (RoomMuteOption) -> Void,
         onLeaveRoom: @escaping () -> Void,
         onLoadAvatar: @escaping (String) -> Void
@@ -48,9 +50,10 @@ struct RoomDetailsView: View {
         self.isLoadingMembers = isLoadingMembers
         self.muteOption = muteOption
         self.muteUntil = muteUntil
+        self.contactsService = contactsService
         self.onUpdateName = onUpdateName
         self.onUploadAvatar = onUploadAvatar
-        self.onInviteUser = onInviteUser
+        self.onInviteRecipient = onInviteRecipient
         self.onSelectMuteOption = onSelectMuteOption
         self.onLeaveRoom = onLeaveRoom
         self.onLoadAvatar = onLoadAvatar
@@ -152,19 +155,13 @@ struct RoomDetailsView: View {
 
                 if isGroupChat {
                     Section("Mitglied einladen") {
-                        HStack {
-                            TextField("@benutzer:eywa.chat", text: $inviteUserID)
-                                .autocorrectionDisabled()
-                                #if os(iOS)
-                                .textInputAutocapitalization(.never)
-                                #endif
-                            Button("Einladen") {
-                                let clean = inviteUserID.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !clean.isEmpty else { return }
-                                onInviteUser(clean)
-                                inviteUserID = ""
-                            }
-                            .disabled(inviteUserID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        ContactAutocompleteField(
+                            query: $inviteQuery,
+                            placeholder: "Kontakt oder Telefonnummer eingeben",
+                            contactsService: contactsService
+                        ) { recipient in
+                            onInviteRecipient(recipient)
+                            inviteQuery = ""
                         }
                     }
 

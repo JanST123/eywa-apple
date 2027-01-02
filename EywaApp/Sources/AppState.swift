@@ -58,6 +58,9 @@ final class AppState {
     var activeRoomMuteUntil: Date?
     var isLoadingRoomMembers: Bool = false
 
+    // Contacts
+    let contactsService = ContactsService()
+
     // Caches
     var avatarCache: [String: Data] = [:]
     var mediaDataCache: [String: Data] = [:]
@@ -454,19 +457,25 @@ final class AppState {
 
     // MARK: - Room Management
 
-    func createRoom(name: String, topic: String?, isDirect: Bool, isEncrypted: Bool, invites: [String]) {
+    func startDirectChat(with recipient: ChatRecipient) {
         Task {
             do {
-                let newRoomID = try await matrixService.createRoom(
-                    name: name,
-                    topic: topic,
-                    isDirect: isDirect,
-                    isEncrypted: isEncrypted,
-                    invites: invites
-                )
+                if let roomID = try await matrixService.startDirectChat(with: recipient) {
+                    selectedRoomID = roomID
+                }
+            } catch {
+                activeErrorMessage = "Chat konnte nicht gestartet werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func createGroup(name: String, recipients: [ChatRecipient]) {
+        Task {
+            do {
+                let newRoomID = try await matrixService.createGroup(name: name, recipients: recipients)
                 selectedRoomID = newRoomID
             } catch {
-                activeErrorMessage = "Chat konnte nicht erstellt werden: \(error.localizedDescription)"
+                activeErrorMessage = "Gruppe konnte nicht erstellt werden: \(error.localizedDescription)"
             }
         }
     }
@@ -657,10 +666,10 @@ final class AppState {
         }
     }
 
-    func inviteUserToActiveRoom(_ userID: String) {
+    func inviteRecipientToActiveRoom(_ recipient: ChatRecipient) {
         Task {
             do {
-                try await matrixService.inviteUserToActiveRoom(userID)
+                try await matrixService.inviteRecipientToActiveRoom(recipient)
                 loadActiveRoomDetails()
             } catch {
                 activeErrorMessage = "Einladung fehlgeschlagen: \(error.localizedDescription)"

@@ -39,6 +39,8 @@
 	<string>public.app-category.social-networking</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Eywa! benötigt Zugriff auf die Kamera, um Anmelde-QR-Codes zu scannen.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Eywa! benötigt Zugriff auf deine Kontakte, um neue Chats zu starten und Kontakte einzuladen.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Eywa! benötigt Zugriff auf das Mikrofon, um Sprachnachrichten aufzunehmen.</string>
 	<key>UILaunchScreen</key>
