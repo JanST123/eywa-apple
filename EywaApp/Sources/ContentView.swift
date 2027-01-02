@@ -35,8 +35,8 @@ struct ContentView: View {
             } else {
                 NavigationSplitView {
                     RoomListView(
-                        rooms: appState.rooms,
-                        invites: appState.invites,
+                        rooms: appState.visibleRooms,
+                        invites: appState.visibleInvites,
                         avatars: appState.avatarCache,
                         syncStatusText: appState.syncStatusText,
                         selectedRoomID: $bindableState.selectedRoomID,
@@ -137,6 +137,11 @@ struct ContentView: View {
                         deviceID: appState.currentDeviceID,
                         homeserverURL: appState.homeserverURL,
                         strictSecurityMode: $bindableState.strictSecurityMode,
+                        showBridgeRoomAsChat: $bindableState.showBridgeRoomAsChat,
+                        hasBridgeRoom: appState.whatsAppBridgeRoom != nil,
+                        bridgeLogEntries: appState.bridgeLogEntries,
+                        isLoadingBridgeLog: appState.isLoadingBridgeLog,
+                        onLoadBridgeLog: { appState.loadBridgeLog() },
                         onSignOut: { appState.signOut() }
                     )
                 }

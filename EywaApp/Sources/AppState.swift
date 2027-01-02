@@ -28,6 +28,22 @@ final class AppState {
             matrixService.refreshTimelineShields()
         }
     }
+    var showBridgeRoomAsChat: Bool = UserDefaults.standard.bool(forKey: "eywa.showBridgeRoomAsChat") {
+        didSet {
+            UserDefaults.standard.set(showBridgeRoomAsChat, forKey: "eywa.showBridgeRoomAsChat")
+            if !showBridgeRoomAsChat,
+               let selected = selectedRoom,
+               selected.isWhatsAppBridgeRoom
+            {
+                selectedRoomID = nil
+            }
+            updateAppBadgeCount()
+        }
+    }
+
+    // Bridge log
+    var bridgeLogEntries: [BridgeLogEntry] = []
+    var isLoadingBridgeLog: Bool = false
 
     // Room list
     var rooms: [RoomSummaryItem] = []
@@ -79,6 +95,18 @@ final class AppState {
     var selectedRoom: RoomSummaryItem? {
         guard let selectedRoomID else { return nil }
         return rooms.first(where: { $0.id == selectedRoomID })
+    }
+
+    var visibleRooms: [RoomSummaryItem] {
+        showBridgeRoomAsChat ? rooms : rooms.filter { !$0.isWhatsAppBridgeRoom }
+    }
+
+    var visibleInvites: [RoomSummaryItem] {
+        showBridgeRoomAsChat ? invites : invites.filter { !$0.isWhatsAppBridgeRoom }
+    }
+
+    var whatsAppBridgeRoom: RoomSummaryItem? {
+        rooms.first(where: \.isWhatsAppBridgeRoom)
     }
 
     init() {
@@ -234,14 +262,31 @@ final class AppState {
             currentDeviceID = ""
             activeRoomMuteOption = .unmuted
             activeRoomMuteUntil = nil
+            bridgeLogEntries = []
             updateAppBadgeCount()
         }
     }
 
+    func loadBridgeLog() {
+        guard let bridgeRoom = whatsAppBridgeRoom else {
+            bridgeLogEntries = []
+            return
+        }
+        isLoadingBridgeLog = true
+        Task {
+            defer { isLoadingBridgeLog = false }
+            do {
+                bridgeLogEntries = try await matrixService.fetchBridgeLogEntries(roomID: bridgeRoom.id)
+            } catch {
+                activeErrorMessage = "Bridge-Log konnte nicht geladen werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
     private func updateAppBadgeCount() {
-        let unreadCount = rooms
+        let unreadCount = visibleRooms
             .filter { !$0.isMuted }
-            .reduce(0) { $0 + Int($1.badgeCount) } + invites.count
+            .reduce(0) { $0 + Int($1.badgeCount) } + visibleInvites.count
         UNUserNotificationCenter.current().setBadgeCount(unreadCount) { _ in }
         #if os(macOS)
         NSApplication.shared.dockTile.badgeLabel = unreadCount > 0 ? "\(unreadCount)" : nil
@@ -629,6 +674,7 @@ final class AppState {
             isDirect: existing.isDirect,
             isEncrypted: existing.isEncrypted,
             isMuted: isMuted,
+            isWhatsAppBridgeRoom: existing.isWhatsAppBridgeRoom,
             membership: existing.membership,
             inviterName: existing.inviterName
         )

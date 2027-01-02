@@ -42,6 +42,7 @@ struct RoomSummaryItem: Identifiable, Sendable, Equatable, Hashable {
     let isDirect: Bool
     let isEncrypted: Bool
     let isMuted: Bool
+    let isWhatsAppBridgeRoom: Bool
     let membership: RoomMembershipKind
     let inviterName: String?
 
@@ -185,6 +186,14 @@ struct RoomMemberItem: Identifiable, Sendable, Equatable, Hashable {
     let avatarURL: String?
     let membershipLabel: String
     let isAdminOrMod: Bool
+}
+
+struct BridgeLogEntry: Identifiable, Sendable, Equatable, Hashable {
+    let id: String
+    let timestamp: Date
+    let senderName: String
+    let message: String
+    let isOwn: Bool
 }
 
 struct TimelineEntry: Identifiable, Sendable, Equatable, Hashable {

@@ -80,6 +80,8 @@ final class MatrixService {
     private var roomList: RoomList?
     private var roomListEntriesHandle: TaskHandle?
     private var roomListController: RoomListDynamicEntriesController?
+    private var loadedRoomPages: Int = 1
+    private static let roomListPageSize: UInt32 = 500
 
     private var rawRooms: [Room] = []
     private var roomMap: [String: Room] = [:]
@@ -287,6 +289,7 @@ final class MatrixService {
         roomListEntriesHandle?.cancel()
         roomListEntriesHandle = nil
         roomListController = nil
+        loadedRoomPages = 1
         roomList = nil
         roomListService = nil
 
@@ -328,8 +331,9 @@ final class MatrixService {
         let allRooms = try await rlService.allRooms()
         self.roomList = allRooms
 
+        loadedRoomPages = 1
         let result = allRooms.entriesWithDynamicAdapters(
-            pageSize: 50,
+            pageSize: Self.roomListPageSize,
             listener: RoomListEntriesBridge { [weak self] updates in
                 Task { @MainActor [weak self] in
                     await self?.applyRoomListUpdates(updates)
@@ -338,7 +342,9 @@ final class MatrixService {
         )
         self.roomListController = result.controller()
         self.roomListEntriesHandle = result.entriesStream()
-        _ = result.controller().setFilter(kind: .all(filters: []))
+        _ = result.controller().setFilter(
+            kind: .all(filters: [.nonLeft, .nonSpace, .deduplicateVersions])
+        )
 
         await service.start()
     }
@@ -379,6 +385,12 @@ final class MatrixService {
             }
         }
 
+        // Automatically expand pagination so accounts with >500 rooms still show every chat
+        if rawRooms.count >= loadedRoomPages * Int(Self.roomListPageSize) {
+            loadedRoomPages += 1
+            roomListController?.addOnePage()
+        }
+
         var joined: [RoomSummaryItem] = []
         var invites: [RoomSummaryItem] = []
         var updatedMap: [String: Room] = [:]
@@ -406,6 +418,20 @@ final class MatrixService {
                 continue
             }
 
+            let isWhatsAppBridgeRoom: Bool = {
+                let memberCount = info.joinedMembersCount + info.invitedMembersCount
+                guard memberCount <= 2 else { return false }
+                let botID = EywaGuardPolicy.whatsappBotUserID.lowercased()
+                if info.heroes.contains(where: { $0.userId.lowercased() == botID }) {
+                    return true
+                }
+                if let inviterID = info.inviter?.userId.lowercased(), inviterID == botID {
+                    return true
+                }
+                let lowerName = displayName.lowercased()
+                return lowerName.contains("whatsapp bridge") || lowerName == "whatsappbot"
+            }()
+
             let summary = RoomSummaryItem(
                 id: info.id,
                 name: displayName,
@@ -419,6 +445,7 @@ final class MatrixService {
                 isDirect: info.isDirect || info.isDm,
                 isEncrypted: info.encryptionState == .encrypted,
                 isMuted: info.cachedUserDefinedNotificationMode == .mute,
+                isWhatsAppBridgeRoom: isWhatsAppBridgeRoom,
                 membership: membership,
                 inviterName: info.inviter?.displayName ?? info.inviter?.userId
             )
@@ -703,6 +730,65 @@ final class MatrixService {
             }
         }
         return nil
+    }
+
+    /// Loads recent messages from the WhatsApp Bridge management room as log entries
+    /// without altering the currently open chat timeline.
+    func fetchBridgeLogEntries(roomID: String) async throws -> [BridgeLogEntry] {
+        guard let room = resolveRoom(roomID: roomID) else { return [] }
+        let timeline = try await room.timeline()
+
+        final class Collector {
+            var items: [TimelineItem] = []
+        }
+        let collector = Collector()
+
+        let handle = await timeline.addListener(listener: TimelineListenerBridge { diffs in
+            Task { @MainActor in
+                Self.applyDiffs(diffs, to: &collector.items)
+            }
+        })
+        defer { handle.cancel() }
+
+        _ = try? await timeline.paginateBackwards(numEvents: 40)
+        try? await Task.sleep(for: .milliseconds(350))
+
+        var entries: [BridgeLogEntry] = []
+        for item in collector.items {
+            guard let mapped = mapTimelineItem(item),
+                  case .event(let ev) = mapped.kind
+            else { continue }
+
+            let text: String
+            switch ev.content {
+            case .text(let body, _), .emote(let body, _), .notice(let body, _):
+                text = body
+            case .state(let desc):
+                text = desc
+            case .unableToDecrypt:
+                text = "[Nicht entschlüsselbar]"
+            case .redacted:
+                text = "[Gelöscht]"
+            case .image(let d), .video(let d), .audio(let d), .sticker(let d), .file(let d):
+                text = d.body
+            case .poll(let p):
+                text = p.question
+            case .unsupported(let desc):
+                text = desc
+            }
+
+            entries.append(
+                BridgeLogEntry(
+                    id: ev.id,
+                    timestamp: ev.timestamp,
+                    senderName: ev.isOwn ? "Du" : ev.senderDisplayName,
+                    message: text,
+                    isOwn: ev.isOwn
+                )
+            )
+        }
+
+        return entries.reversed()
     }
 
     func leaveActiveRoom() async throws {
