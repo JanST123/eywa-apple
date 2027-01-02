@@ -155,15 +155,17 @@ struct ContentView: View {
                     if let room = appState.selectedRoom {
                         RoomDetailsView(
                             room: room,
-                            topic: appState.activeRoomTopic,
+                            currentUserID: appState.currentUserID,
                             roomAvatarData: room.avatarURL.flatMap { appState.avatarCache[$0] },
                             members: appState.activeRoomMembers,
                             avatars: appState.avatarCache,
                             isLoadingMembers: appState.isLoadingRoomMembers,
+                            muteOption: appState.activeRoomMuteOption,
+                            muteUntil: appState.activeRoomMuteUntil,
                             onUpdateName: { appState.updateActiveRoomName($0) },
-                            onUpdateTopic: { appState.updateActiveRoomTopic($0) },
                             onUploadAvatar: { appState.uploadActiveRoomAvatar(at: $0) },
                             onInviteUser: { appState.inviteUserToActiveRoom($0) },
+                            onSelectMuteOption: { appState.setActiveRoomMuteOption($0) },
                             onLeaveRoom: { appState.leaveActiveRoom() },
                             onLoadAvatar: { appState.loadAvatar(mxcURL: $0) }
                         )

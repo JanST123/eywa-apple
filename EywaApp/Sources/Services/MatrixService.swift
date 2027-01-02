@@ -418,6 +418,7 @@ final class MatrixService {
                 unreadMessages: info.numUnreadMessages,
                 isDirect: info.isDirect || info.isDm,
                 isEncrypted: info.encryptionState == .encrypted,
+                isMuted: info.cachedUserDefinedNotificationMode == .mute,
                 membership: membership,
                 inviterName: info.inviter?.displayName ?? info.inviter?.userId
             )
@@ -512,6 +513,26 @@ final class MatrixService {
     func updateActiveRoomTopic(_ topic: String) async throws {
         guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
         try await room.setTopic(topic: topic)
+    }
+
+    func getRoomNotificationMode(roomID: String) async throws -> RoomNotificationMode? {
+        guard let client else { throw MatrixServiceError.notSignedIn }
+        let settings = await client.getNotificationSettings()
+        return try await settings.getUserDefinedRoomNotificationMode(roomId: roomID)
+    }
+
+    func setRoomMuted(roomID: String, muted: Bool) async throws {
+        guard let client else { throw MatrixServiceError.notSignedIn }
+        let settings = await client.getNotificationSettings()
+        if muted {
+            try await settings.setRoomNotificationMode(roomId: roomID, mode: .mute)
+        } else {
+            do {
+                try await settings.restoreDefaultRoomNotificationMode(roomId: roomID)
+            } catch {
+                try await settings.setRoomNotificationMode(roomId: roomID, mode: .allMessages)
+            }
+        }
     }
 
     func uploadActiveRoomAvatar(at fileURL: URL) async throws {

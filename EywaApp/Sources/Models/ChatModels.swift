@@ -5,6 +5,30 @@ enum RoomMembershipKind: String, Sendable, Equatable, Hashable {
     case invited
 }
 
+enum RoomMuteOption: String, CaseIterable, Identifiable, Sendable {
+    case always
+    case for8Hours
+    case unmuted
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .always: "Immer Stumm schalten"
+        case .for8Hours: "8 Stunden Stumm"
+        case .unmuted: "Nicht Stumm schalten"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .always: "bell.slash"
+        case .for8Hours: "clock"
+        case .unmuted: "bell"
+        }
+    }
+}
+
 struct RoomSummaryItem: Identifiable, Sendable, Equatable, Hashable {
     let id: String
     let name: String
@@ -17,6 +41,7 @@ struct RoomSummaryItem: Identifiable, Sendable, Equatable, Hashable {
     let unreadMessages: UInt64
     let isDirect: Bool
     let isEncrypted: Bool
+    let isMuted: Bool
     let membership: RoomMembershipKind
     let inviterName: String?
 

@@ -284,6 +284,11 @@ private struct RoomRow: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
+                    if room.isMuted {
+                        Image(systemName: "bell.slash.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 4)
                     if let date = room.lastMessageTimestamp {
                         Text(Self.formatTimestamp(date))

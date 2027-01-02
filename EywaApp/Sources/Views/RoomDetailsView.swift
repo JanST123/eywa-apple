@@ -3,54 +3,78 @@ import UniformTypeIdentifiers
 
 struct RoomDetailsView: View {
     let room: RoomSummaryItem
-    let topic: String?
+    let currentUserID: String
     let roomAvatarData: Data?
     let members: [RoomMemberItem]
     let avatars: [String: Data]
     let isLoadingMembers: Bool
+    let muteOption: RoomMuteOption
+    let muteUntil: Date?
 
     let onUpdateName: (String) -> Void
-    let onUpdateTopic: (String) -> Void
     let onUploadAvatar: (URL) -> Void
     let onInviteUser: (String) -> Void
+    let onSelectMuteOption: (RoomMuteOption) -> Void
     let onLeaveRoom: () -> Void
     let onLoadAvatar: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var editedName: String
-    @State private var editedTopic: String
     @State private var inviteUserID: String = ""
     @State private var showAvatarPicker: Bool = false
     @State private var confirmLeave: Bool = false
 
     init(
         room: RoomSummaryItem,
-        topic: String?,
+        currentUserID: String,
         roomAvatarData: Data?,
         members: [RoomMemberItem],
         avatars: [String: Data],
         isLoadingMembers: Bool,
+        muteOption: RoomMuteOption,
+        muteUntil: Date?,
         onUpdateName: @escaping (String) -> Void,
-        onUpdateTopic: @escaping (String) -> Void,
         onUploadAvatar: @escaping (URL) -> Void,
         onInviteUser: @escaping (String) -> Void,
+        onSelectMuteOption: @escaping (RoomMuteOption) -> Void,
         onLeaveRoom: @escaping () -> Void,
         onLoadAvatar: @escaping (String) -> Void
     ) {
         self.room = room
-        self.topic = topic
+        self.currentUserID = currentUserID
         self.roomAvatarData = roomAvatarData
         self.members = members
         self.avatars = avatars
         self.isLoadingMembers = isLoadingMembers
+        self.muteOption = muteOption
+        self.muteUntil = muteUntil
         self.onUpdateName = onUpdateName
-        self.onUpdateTopic = onUpdateTopic
         self.onUploadAvatar = onUploadAvatar
         self.onInviteUser = onInviteUser
+        self.onSelectMuteOption = onSelectMuteOption
         self.onLeaveRoom = onLeaveRoom
         self.onLoadAvatar = onLoadAvatar
         _editedName = State(initialValue: room.name)
-        _editedTopic = State(initialValue: topic ?? "")
+    }
+
+    private var visibleMembers: [RoomMemberItem] {
+        members.filter { member in
+            if member.userID == currentUserID {
+                return false
+            }
+            let lowerID = member.userID.lowercased()
+            if lowerID == EywaGuardPolicy.whatsappBotUserID.lowercased()
+                || lowerID.hasPrefix("@whatsappbot:")
+                || member.displayName.localizedCaseInsensitiveContains("whatsapp bridge")
+            {
+                return false
+            }
+            return true
+        }
+    }
+
+    private var isGroupChat: Bool {
+        visibleMembers.count > 1
     }
 
     var body: some View {
@@ -78,7 +102,7 @@ struct RoomDetailsView: View {
                     .padding(.vertical, 4)
                 }
 
-                Section("Name & Thema") {
+                Section("Chatname") {
                     HStack {
                         TextField("Chatname", text: $editedName)
                         if editedName.trimmingCharacters(in: .whitespacesAndNewlines) != room.name,
@@ -90,40 +114,62 @@ struct RoomDetailsView: View {
                             .controlSize(.small)
                         }
                     }
+                }
 
-                    HStack {
-                        TextField("Thema", text: $editedTopic)
-                        if editedTopic.trimmingCharacters(in: .whitespacesAndNewlines) != (topic ?? "") {
-                            Button("Speichern") {
-                                onUpdateTopic(editedTopic.trimmingCharacters(in: .whitespacesAndNewlines))
+                Section("Stumm schalten") {
+                    ForEach(RoomMuteOption.allCases) { option in
+                        Button {
+                            onSelectMuteOption(option)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: option.systemImage)
+                                    .foregroundStyle(muteOption == option ? EywaTheme.pink : .secondary)
+                                    .frame(width: 20)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(option.title)
+                                        .foregroundStyle(.primary)
+                                    if option == .for8Hours, muteOption == .for8Hours, let muteUntil {
+                                        Text("Stumm bis \(muteUntil.formatted(date: .omitted, time: .shortened)) Uhr")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+
+                                Spacer()
+
+                                if muteOption == option {
+                                    Image(systemName: "checkmark")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(EywaTheme.pink)
+                                }
                             }
-                            .controlSize(.small)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
 
-                Section("Mitglied einladen") {
-                    HStack {
-                        TextField("@benutzer:eywa.chat", text: $inviteUserID)
-                            .autocorrectionDisabled()
-                            #if os(iOS)
-                            .textInputAutocapitalization(.never)
-                            #endif
-                        Button("Einladen") {
-                            let clean = inviteUserID.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !clean.isEmpty else { return }
-                            onInviteUser(clean)
-                            inviteUserID = ""
+                if isGroupChat {
+                    Section("Mitglied einladen") {
+                        HStack {
+                            TextField("@benutzer:eywa.chat", text: $inviteUserID)
+                                .autocorrectionDisabled()
+                                #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                                #endif
+                            Button("Einladen") {
+                                let clean = inviteUserID.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !clean.isEmpty else { return }
+                                onInviteUser(clean)
+                                inviteUserID = ""
+                            }
+                            .disabled(inviteUserID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
-                        .disabled(inviteUserID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                }
 
-                Section("Mitglieder (\(members.count))") {
-                    if isLoadingMembers && members.isEmpty {
-                        ProgressView()
-                    } else {
-                        ForEach(members) { member in
+                    Section("Mitglieder (\(visibleMembers.count))") {
+                        ForEach(visibleMembers) { member in
                             HStack(spacing: 10) {
                                 AvatarView(
                                     title: member.displayName,
@@ -152,6 +198,14 @@ struct RoomDetailsView: View {
                                     onLoadAvatar(url)
                                 }
                             }
+                        }
+                    }
+                } else if isLoadingMembers && members.isEmpty {
+                    Section {
+                        HStack {
+                            Spacer()
+                            ProgressView()
+                            Spacer()
                         }
                     }
                 }
