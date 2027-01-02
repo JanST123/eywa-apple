@@ -102,9 +102,18 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             case .event(let item):
                 let senderName = item.senderInfo.displayName ?? "Jemand"
                 let roomName = item.roomInfo.displayName
+                let isBridgeRoom = roomName.localizedCaseInsensitiveContains("whatsapp bridge")
+                    || senderName.localizedCaseInsensitiveContains("whatsapp bridge")
+                    || senderName.caseInsensitiveCompare("whatsappbot") == .orderedSame
+
                 content.threadIdentifier = roomID
-                content.sound = .default
-                content.badge = apsBadge ?? 1
+                if isBridgeRoom {
+                    content.sound = nil
+                    content.interruptionLevel = .passive
+                } else {
+                    content.sound = .default
+                    content.badge = apsBadge ?? 1
+                }
 
                 switch item.event {
                 case .invite:

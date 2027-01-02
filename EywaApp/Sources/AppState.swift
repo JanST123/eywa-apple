@@ -31,11 +31,12 @@ final class AppState {
     var showBridgeRoomAsChat: Bool = UserDefaults.standard.bool(forKey: "eywa.showBridgeRoomAsChat") {
         didSet {
             UserDefaults.standard.set(showBridgeRoomAsChat, forKey: "eywa.showBridgeRoomAsChat")
-            if !showBridgeRoomAsChat,
-               let selected = selectedRoom,
-               selected.isWhatsAppBridgeRoom
-            {
-                selectedRoomID = nil
+            if !showBridgeRoomAsChat {
+                if let selected = selectedRoom, selected.isWhatsAppBridgeRoom {
+                    selectedRoomID = nil
+                }
+                autoMutedBridgeRoomIDs.removeAll()
+                autoMuteBridgeRoomsIfNeeded()
             }
             updateAppBadgeCount()
         }
@@ -90,6 +91,7 @@ final class AppState {
     private var loadingAvatarURLs: Set<String> = []
     private var roomOpenTask: Task<Void, Never>?
     private var muteExpiryTasks: [String: Task<Void, Never>] = [:]
+    private var autoMutedBridgeRoomIDs: Set<String> = []
     private static let muteUntilDefaultsKey = "eywa.roomMuteUntil"
 
     var selectedRoom: RoomSummaryItem? {
@@ -135,6 +137,7 @@ final class AppState {
             guard let self else { return }
             self.rooms = joined
             self.invites = invites
+            self.autoMuteBridgeRoomsIfNeeded()
             self.updateAppBadgeCount()
         }
 
@@ -246,6 +249,7 @@ final class AppState {
     func signOut() {
         muteExpiryTasks.values.forEach { $0.cancel() }
         muteExpiryTasks.removeAll()
+        autoMutedBridgeRoomIDs.removeAll()
         Task {
             await matrixService.signOut()
             isSignedIn = false
@@ -279,6 +283,22 @@ final class AppState {
                 bridgeLogEntries = try await matrixService.fetchBridgeLogEntries(roomID: bridgeRoom.id)
             } catch {
                 activeErrorMessage = "Bridge-Log konnte nicht geladen werden: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func autoMuteBridgeRoomsIfNeeded() {
+        guard !showBridgeRoomAsChat else { return }
+        for room in rooms where room.isWhatsAppBridgeRoom && !room.isMuted {
+            guard autoMutedBridgeRoomIDs.insert(room.id).inserted else { continue }
+            let roomID = room.id
+            Task {
+                do {
+                    try await matrixService.setRoomMuted(roomID: roomID, muted: true)
+                    updateCachedRoomMuteFlag(roomID: roomID, isMuted: true)
+                } catch {
+                    autoMutedBridgeRoomIDs.remove(roomID)
+                }
             }
         }
     }

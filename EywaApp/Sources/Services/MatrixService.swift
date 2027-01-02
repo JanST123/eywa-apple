@@ -814,6 +814,9 @@ final class MatrixService {
             invites: [EywaGuardPolicy.whatsappBotUserID]
         )
 
+        // Mute the technical bridge room immediately so it never triggers push notifications
+        try? await setRoomMuted(roomID: newRoomID, muted: true)
+
         for _ in 0..<10 {
             if let room = resolveRoom(roomID: newRoomID) {
                 return room
