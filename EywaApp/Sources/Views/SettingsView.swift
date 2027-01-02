@@ -49,9 +49,9 @@ struct SettingsView: View {
 
                 Section {
                     HStack(spacing: 12) {
-                        EywaLogoView(size: 40)
+                        EywaLogoView(size: 44)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Geschützt durch eywa!")
+                            Text("Eywa! – powered by Matrix")
                                 .font(.headline)
                             Text("Eltern erhalten nur Warnungen bei Gefahren und sehen keine Chatverläufe.")
                                 .font(.caption)
@@ -59,6 +59,24 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.vertical, 4)
+
+                    LabeledContent("Version", value: EywaLinks.versionString)
+
+                    Link(destination: EywaLinks.website) {
+                        Label("eywa.chat öffnen", systemImage: "globe")
+                    }
+
+                    Link(destination: EywaLinks.github) {
+                        Label("GitHub Repository (Open Source)", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
+
+                    Link(destination: EywaLinks.feedbackEmail) {
+                        Label("Feedback senden (ey@eywa.chat)", systemImage: "envelope")
+                    }
+                } header: {
+                    Text("Über Eywa!")
+                } footer: {
+                    Text("Basiert auf matrix-rust-sdk (Apache-2.0) · Powered by coffee ☕")
                 }
 
                 Section {

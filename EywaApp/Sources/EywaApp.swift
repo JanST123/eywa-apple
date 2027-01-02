@@ -4,6 +4,7 @@ import SwiftUI
 struct EywaApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(EywaAppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     #else
     @UIApplicationDelegateAdaptor(EywaAppDelegate.self) private var appDelegate
     #endif
@@ -23,6 +24,20 @@ struct EywaApp: App {
         }
         #if os(macOS)
         .defaultSize(width: 1080, height: 740)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("Über Eywa!") {
+                    openWindow(id: "about")
+                }
+            }
+        }
+        #endif
+
+        #if os(macOS)
+        Window("Über Eywa!", id: "about") {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
         #endif
     }
 }
