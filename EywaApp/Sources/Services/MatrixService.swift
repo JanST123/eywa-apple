@@ -775,10 +775,21 @@ final class MatrixService {
         let filename = fileURL.lastPathComponent
         let ext = fileURL.pathExtension
         let utType = UTType(filenameExtension: ext)
-        let mimeType = utType?.preferredMIMEType ?? "application/octet-stream"
+        let rawMimeType = utType?.preferredMIMEType ?? "application/octet-stream"
+        let mimeType: String = {
+            switch rawMimeType.lowercased() {
+            case "audio/m4a", "audio/x-m4a":
+                return "audio/mp4"
+            default:
+                return rawMimeType
+            }
+        }()
+        let uploadFilename = (ext.lowercased() == "m4a")
+            ? ((filename as NSString).deletingPathExtension + ".mp4")
+            : filename
 
         let params = UploadParameters(
-            source: .data(bytes: data, filename: filename),
+            source: .data(bytes: data, filename: uploadFilename),
             caption: nil,
             formattedCaption: nil,
             mentions: nil,
@@ -813,6 +824,14 @@ final class MatrixService {
             )
             let handle = try timeline.sendVideo(params: params, thumbnailSource: nil, videoInfo: info)
             try await handle.join()
+        } else if let utType, utType.conforms(to: .audio) {
+            let info = AudioInfo(
+                duration: nil,
+                size: UInt64(data.count),
+                mimetype: mimeType
+            )
+            let handle = try timeline.sendAudio(params: params, audioInfo: info)
+            try await handle.join()
         } else {
             let info = FileInfo(
                 mimetype: mimeType,
@@ -830,8 +849,10 @@ final class MatrixService {
         let data = try Data(contentsOf: fileURL)
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
+        // Use `.mp4` filename + explicit `audio/mp4` MIME type so neither `mime_guess` nor
+        // `mautrix-whatsapp` sees `audio/m4a` / `audio/x-m4a` (which the bridge rejects).
         let params = UploadParameters(
-            source: .data(bytes: data, filename: "voice-message.m4a"),
+            source: .data(bytes: data, filename: "voice-message.mp4"),
             caption: nil,
             formattedCaption: nil,
             mentions: nil,
