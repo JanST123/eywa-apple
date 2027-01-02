@@ -71,6 +71,7 @@ final class AppState {
     // Active room details
     var activeRoomTopic: String?
     var activeRoomMembers: [RoomMemberItem] = []
+    var activeRoomCanKickMembers: Bool = false
     var activeRoomMuteOption: RoomMuteOption = .unmuted
     var activeRoomMuteUntil: Date?
     var isLoadingRoomMembers: Bool = false
@@ -554,6 +555,7 @@ final class AppState {
                 let details = try await matrixService.fetchActiveRoomDetails()
                 activeRoomTopic = details.topic
                 activeRoomMembers = details.members
+                activeRoomCanKickMembers = details.canKickMembers
                 if let roomID {
                     await refreshMuteState(for: roomID)
                 }
@@ -739,6 +741,17 @@ final class AppState {
                 loadActiveRoomDetails()
             } catch {
                 activeErrorMessage = "Einladung fehlgeschlagen: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func kickMemberFromActiveRoom(_ member: RoomMemberItem) {
+        Task {
+            do {
+                try await matrixService.kickUserFromActiveRoom(member.userID)
+                loadActiveRoomDetails()
+            } catch {
+                activeErrorMessage = "\(member.displayName) konnte nicht entfernt werden: \(error.localizedDescription)"
             }
         }
     }

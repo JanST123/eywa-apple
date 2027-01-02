@@ -8,6 +8,7 @@ struct RoomDetailsView: View {
     let members: [RoomMemberItem]
     let avatars: [String: Data]
     let isLoadingMembers: Bool
+    let canKickMembers: Bool
     let muteOption: RoomMuteOption
     let muteUntil: Date?
     let contactsService: ContactsService
@@ -15,6 +16,7 @@ struct RoomDetailsView: View {
     let onUpdateName: (String) -> Void
     let onUploadAvatar: (URL) -> Void
     let onInviteRecipient: (ChatRecipient) -> Void
+    let onKickMember: (RoomMemberItem) -> Void
     let onSelectMuteOption: (RoomMuteOption) -> Void
     let onLeaveRoom: () -> Void
     let onLoadAvatar: (String) -> Void
@@ -24,6 +26,7 @@ struct RoomDetailsView: View {
     @State private var inviteQuery: String = ""
     @State private var showAvatarPicker: Bool = false
     @State private var confirmLeave: Bool = false
+    @State private var memberToKick: RoomMemberItem?
 
     init(
         room: RoomSummaryItem,
@@ -32,12 +35,14 @@ struct RoomDetailsView: View {
         members: [RoomMemberItem],
         avatars: [String: Data],
         isLoadingMembers: Bool,
+        canKickMembers: Bool,
         muteOption: RoomMuteOption,
         muteUntil: Date?,
         contactsService: ContactsService,
         onUpdateName: @escaping (String) -> Void,
         onUploadAvatar: @escaping (URL) -> Void,
         onInviteRecipient: @escaping (ChatRecipient) -> Void,
+        onKickMember: @escaping (RoomMemberItem) -> Void,
         onSelectMuteOption: @escaping (RoomMuteOption) -> Void,
         onLeaveRoom: @escaping () -> Void,
         onLoadAvatar: @escaping (String) -> Void
@@ -48,12 +53,14 @@ struct RoomDetailsView: View {
         self.members = members
         self.avatars = avatars
         self.isLoadingMembers = isLoadingMembers
+        self.canKickMembers = canKickMembers
         self.muteOption = muteOption
         self.muteUntil = muteUntil
         self.contactsService = contactsService
         self.onUpdateName = onUpdateName
         self.onUploadAvatar = onUploadAvatar
         self.onInviteRecipient = onInviteRecipient
+        self.onKickMember = onKickMember
         self.onSelectMuteOption = onSelectMuteOption
         self.onLeaveRoom = onLeaveRoom
         self.onLoadAvatar = onLoadAvatar
@@ -189,6 +196,25 @@ struct RoomDetailsView: View {
                                         .background(EywaTheme.pinkSoft, in: Capsule())
                                         .foregroundStyle(EywaTheme.pink)
                                 }
+                                if canKickMembers {
+                                    Button(role: .destructive) {
+                                        memberToKick = member
+                                    } label: {
+                                        Image(systemName: "person.badge.minus")
+                                            .foregroundStyle(.red)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Aus Gruppe entfernen")
+                                }
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                if canKickMembers {
+                                    Button(role: .destructive) {
+                                        memberToKick = member
+                                    } label: {
+                                        Label("Entfernen", systemImage: "person.badge.minus")
+                                    }
+                                }
                             }
                             .task(id: member.avatarURL) {
                                 if let url = member.avatarURL {
@@ -241,6 +267,24 @@ struct RoomDetailsView: View {
                     onLeaveRoom()
                 }
                 Button("Abbrechen", role: .cancel) {}
+            }
+            .confirmationDialog(
+                "\(memberToKick?.displayName ?? "Mitglied") aus der Gruppe entfernen?",
+                isPresented: Binding(
+                    get: { memberToKick != nil },
+                    set: { if !$0 { memberToKick = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let member = memberToKick {
+                    Button("Entfernen", role: .destructive) {
+                        onKickMember(member)
+                        memberToKick = nil
+                    }
+                }
+                Button("Abbrechen", role: .cancel) {
+                    memberToKick = nil
+                }
             }
         }
         #if os(macOS)

@@ -496,9 +496,15 @@ final class MatrixService {
         return try await client.createRoom(request: params)
     }
 
-    func fetchActiveRoomDetails() async throws -> (topic: String?, members: [RoomMemberItem]) {
+    func fetchActiveRoomDetails() async throws -> (topic: String?, members: [RoomMemberItem], canKickMembers: Bool) {
         guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
         let info = try await room.roomInfo()
+        let canKickMembers: Bool
+        if !currentUserID.isEmpty, let powerLevels = try? await room.getPowerLevels() {
+            canKickMembers = (try? powerLevels.canUserKick(userId: currentUserID)) ?? false
+        } else {
+            canKickMembers = false
+        }
         let iterator = try await room.members()
         var items: [RoomMemberItem] = []
         while let chunk = iterator.nextChunk(chunkSize: 50), !chunk.isEmpty {
@@ -531,7 +537,7 @@ final class MatrixService {
             }
         }
         items.sort { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
-        return (info.topic, items)
+        return (info.topic, items, canKickMembers)
     }
 
     func updateActiveRoomName(_ name: String) async throws {
@@ -576,6 +582,11 @@ final class MatrixService {
     func inviteUserToActiveRoom(_ userID: String) async throws {
         guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
         try await room.inviteUserById(userId: userID)
+    }
+
+    func kickUserFromActiveRoom(_ userID: String) async throws {
+        guard let room = activeRoom else { throw MatrixServiceError.roomNotFound }
+        try await room.kickUser(userId: userID, reason: nil)
     }
 
     func inviteRecipientToActiveRoom(_ recipient: ChatRecipient) async throws {
