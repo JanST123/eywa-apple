@@ -663,14 +663,8 @@ final class MatrixService {
             )
         }
 
-        // 1. Resolve all phone numbers to exact LID-based ghost MXIDs
-        var resolvedGhostMXIDs: [String] = []
-        for phone in phoneNumbers {
-            let ghostMXID = try await resolveWhatsAppGhostMXID(phone: phone)
-            if !resolvedGhostMXIDs.contains(ghostMXID) {
-                resolvedGhostMXIDs.append(ghostMXID)
-            }
-        }
+        // 1. Resolve all phone numbers sequentially on a shared bot timeline so replies never collide
+        let resolvedGhostMXIDs = try await resolveWhatsAppGhostMXIDs(phones: phoneNumbers)
 
         // 2. Create Matrix room inviting the bridge bot + resolved ghosts (+ any Matrix IDs).
         // Created unencrypted initially so `!wa create-group` never hits a Megolm key race;
@@ -718,6 +712,18 @@ final class MatrixService {
     /// Sends `resolve-identifier <phone>` to `@whatsappbot:eywa.chat` and parses the returned
     /// Ghost MXID (e.g. `@whatsapp_lid-123456789:eywa.chat`).
     private func resolveWhatsAppGhostMXID(phone: String) async throws -> String {
+        let resolved = try await resolveWhatsAppGhostMXIDs(phones: [phone])
+        guard let first = resolved.first else {
+            throw MatrixServiceError.bridgeResolutionFailed(
+                "Die Nummer \(phone) konnte nicht über die WhatsApp Bridge aufgelöst werden."
+            )
+        }
+        return first
+    }
+
+    /// Resolves one or more phone numbers sequentially via `@whatsappbot:eywa.chat`,
+    /// tracking already-seen bot event IDs so consecutive resolutions never read a previous reply.
+    private func resolveWhatsAppGhostMXIDs(phones: [String]) async throws -> [String] {
         guard let client else { throw MatrixServiceError.notSignedIn }
         let botRoom = try await ensureWhatsAppBotRoom(client: client)
         let timeline = try await botRoom.timeline()
@@ -733,43 +739,96 @@ final class MatrixService {
         })
         defer { handle.cancel() }
 
-        let sendTime = Date().addingTimeInterval(-2)
-        _ = try await timeline.send(msg: messageEventContentFromMarkdown(md: "resolve-identifier \(phone)"))
+        // Allow initial cached timeline items to arrive before snapshotting existing bot replies
+        try? await Task.sleep(for: .milliseconds(200))
 
         let botID = EywaGuardPolicy.whatsappBotUserID.lowercased()
-        for _ in 0..<24 {
-            try? await Task.sleep(for: .milliseconds(350))
-            for item in collector.items.reversed() {
-                guard let event = item.asEvent() else { continue }
-                guard event.sender.lowercased() == botID else { continue }
-                let eventDate = Date(timeIntervalSince1970: TimeInterval(event.timestamp) / 1000.0)
-                guard eventDate >= sendTime else { break }
-
-                let rawJSON = event.lazyProvider.latestJson() ?? ""
-                let bodyText = Self.extractPlainBody(from: event.content) ?? ""
-                let combined = "\(bodyText)\n\(rawJSON)"
-
-                if let mxid = Self.extractWhatsAppGhostMXID(from: combined) {
-                    return mxid
-                }
-
-                let lower = bodyText.lowercased()
-                if lower.contains("not on whatsapp")
-                    || lower.contains("didn't find")
-                    || lower.contains("not found")
-                    || lower.contains("failed")
-                    || lower.contains("invalid")
-                {
-                    throw MatrixServiceError.bridgeResolutionFailed(
-                        "Die Nummer \(phone) wurde bei WhatsApp nicht gefunden."
-                    )
-                }
+        var consumedBotEventKeys: Set<String> = []
+        for item in collector.items {
+            if let event = item.asEvent(), event.sender.lowercased() == botID {
+                consumedBotEventKeys.insert(Self.timelineEventKey(event, fallback: item.uniqueId().id))
             }
         }
 
-        throw MatrixServiceError.bridgeResolutionFailed(
-            "Die WhatsApp Bridge hat nicht rechtzeitig auf \(phone) geantwortet. Prüfe das Bridge-Log in den Einstellungen."
-        )
+        var resolvedMXIDs: [String] = []
+        for phone in phones {
+            // Snapshot any additional bot replies that arrived before we send the next command
+            for item in collector.items {
+                if let event = item.asEvent(), event.sender.lowercased() == botID {
+                    consumedBotEventKeys.insert(Self.timelineEventKey(event, fallback: item.uniqueId().id))
+                }
+            }
+
+            let commandText = "resolve-identifier \(phone)"
+            _ = try await timeline.send(msg: messageEventContentFromMarkdown(md: commandText))
+
+            var matchedMXID: String?
+            for _ in 0..<28 {
+                try? await Task.sleep(for: .milliseconds(350))
+
+                // Find the index of our just-sent command (if already echoed in the timeline)
+                let commandIndex = collector.items.lastIndex { item in
+                    guard let event = item.asEvent(), event.isOwn else { return false }
+                    return Self.extractPlainBody(from: event.content) == commandText
+                }
+
+                let startIndex = commandIndex.map { $0 + 1 } ?? 0
+                guard startIndex < collector.items.count else { continue }
+
+                for item in collector.items[startIndex...] {
+                    guard let event = item.asEvent(),
+                          event.sender.lowercased() == botID
+                    else { continue }
+
+                    let key = Self.timelineEventKey(event, fallback: item.uniqueId().id)
+                    guard !consumedBotEventKeys.contains(key) else { continue }
+
+                    let rawJSON = event.lazyProvider.latestJson() ?? ""
+                    let bodyText = Self.extractPlainBody(from: event.content) ?? ""
+                    let combined = "\(bodyText)\n\(rawJSON)"
+
+                    if let mxid = Self.extractWhatsAppGhostMXID(from: combined) {
+                        consumedBotEventKeys.insert(key)
+                        matchedMXID = mxid
+                        break
+                    }
+
+                    let lower = bodyText.lowercased()
+                    if lower.contains("not on whatsapp")
+                        || lower.contains("didn't find")
+                        || lower.contains("not found")
+                        || lower.contains("failed")
+                        || lower.contains("invalid")
+                    {
+                        consumedBotEventKeys.insert(key)
+                        throw MatrixServiceError.bridgeResolutionFailed(
+                            "Die Nummer \(phone) wurde bei WhatsApp nicht gefunden."
+                        )
+                    }
+                }
+
+                if matchedMXID != nil { break }
+            }
+
+            guard let mxid = matchedMXID else {
+                throw MatrixServiceError.bridgeResolutionFailed(
+                    "Die WhatsApp Bridge hat nicht rechtzeitig auf \(phone) geantwortet. Prüfe das Bridge-Log in den Einstellungen."
+                )
+            }
+
+            if !resolvedMXIDs.contains(mxid) {
+                resolvedMXIDs.append(mxid)
+            }
+        }
+
+        return resolvedMXIDs
+    }
+
+    private static func timelineEventKey(_ event: EventTimelineItem, fallback: String) -> String {
+        switch event.eventOrTransactionId {
+        case .eventId(let eid): return "e:\(eid)"
+        case .transactionId(let tid): return "t:\(tid):\(fallback)"
+        }
     }
 
     private func isUserJoined(_ userID: String, in room: Room) async -> Bool {
