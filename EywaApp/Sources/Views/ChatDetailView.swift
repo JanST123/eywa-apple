@@ -46,6 +46,7 @@ struct ChatDetailView: View {
     @State private var composerMode: ComposerMode = .normal
     @State private var showFileImporter: Bool = false
     @State private var showPhotosPicker: Bool = false
+    @State private var showAttachmentPopover: Bool = false
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showCreatePoll: Bool = false
     @State private var showStickerGIFPicker: Bool = false
@@ -401,6 +402,41 @@ struct ChatDetailView: View {
                 voiceRecordingBar
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
+                    #if os(macOS)
+                    Button {
+                        showAttachmentPopover.toggle()
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 28))
+                            .foregroundStyle(EywaTheme.pink)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Anhang, Sticker, GIF oder Umfrage hinzufügen")
+                    .popover(isPresented: $showAttachmentPopover, arrowEdge: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            attachmentPopoverRow("Foto oder Video aus Mediathek", icon: "photo.on.rectangle.angled") {
+                                showAttachmentPopover = false
+                                showPhotosPicker = true
+                            }
+                            attachmentPopoverRow("Datei auswählen", icon: "doc") {
+                                showAttachmentPopover = false
+                                showFileImporter = true
+                            }
+                            attachmentPopoverRow("Sticker & GIFs", icon: "face.smiling") {
+                                showAttachmentPopover = false
+                                showStickerGIFPicker = true
+                            }
+                            attachmentPopoverRow("Umfrage erstellen", icon: "chart.bar.fill") {
+                                showAttachmentPopover = false
+                                showCreatePoll = true
+                            }
+                        }
+                        .padding(8)
+                        .frame(minWidth: 230)
+                    }
+                    #else
                     Menu {
                         Button {
                             showPhotosPicker = true
@@ -424,15 +460,12 @@ struct ChatDetailView: View {
                         }
                     } label: {
                         Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 26))
+                            .font(.system(size: 28))
                             .foregroundStyle(EywaTheme.pink)
                             .frame(width: 38, height: 38)
                             .contentShape(Rectangle())
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("Anhang, Sticker, GIF oder Umfrage hinzufügen")
+                    #endif
 
                     Button {
                         showStickerGIFPicker = true
@@ -540,6 +573,25 @@ struct ChatDetailView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
+
+    #if os(macOS)
+    private func attachmentPopoverRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .foregroundStyle(EywaTheme.pink)
+                    .frame(width: 20)
+                Text(title)
+                    .foregroundStyle(.primary)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
 
     private func composerContextBanner(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: 10) {

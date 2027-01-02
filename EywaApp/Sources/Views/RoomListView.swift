@@ -89,21 +89,20 @@ struct RoomListView: View {
         .searchable(text: $searchText, prompt: "Chats durchsuchen")
         .navigationTitle("Eywa!")
         .toolbar {
-            ToolbarItem(placement: .automatic) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button(action: onCreateRoom) {
                     Image(systemName: "square.and.pencil")
+                        .offset(y: -1)
                 }
                 .help("Neuer Chat")
-            }
-            ToolbarItem(placement: .automatic) {
+
                 Button {
                     showUnreadOnly.toggle()
                 } label: {
                     Image(systemName: showUnreadOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 }
                 .help(showUnreadOnly ? "Alle Chats anzeigen" : "Nur ungelesene Chats")
-            }
-            ToolbarItem(placement: .automatic) {
+
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape")
                 }
