@@ -97,17 +97,29 @@ struct RoomListView: View {
             Section {
                 if displayedRooms.isEmpty {
                     if !searchText.isEmpty {
-                        ContentUnavailableView(
-                            "Keine Treffer",
-                            systemImage: "magnifyingglass",
-                            description: Text("Kein Chat passt zu „\(searchText)“.")
-                        )
+                        ContentUnavailableView {
+                            Label("Keine Treffer", systemImage: "magnifyingglass")
+                        } description: {
+                            Text(
+                                filterMode == .unreadOnly
+                                    ? "Kein ungelesener Chat passt zu „\(searchText)“ (Filter „Nur ungelesene“ ist aktiv)."
+                                    : "Kein Chat passt zu „\(searchText)“."
+                            )
+                        } actions: {
+                            if filterMode == .unreadOnly {
+                                Button("Alle anzeigen") {
+                                    filterMode = .all
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(EywaTheme.pink)
+                            }
+                        }
                         .listRowSeparator(.hidden)
                     } else if filterMode == .unreadOnly {
                         ContentUnavailableView {
                             Label("Keine ungelesenen Chats", systemImage: "checkmark.circle")
                         } description: {
-                            Text("Alle deine Chats sind gelesen.")
+                            Text("Der Filter „Nur ungelesene anzeigen“ ist aktiv und alle deine Chats sind gelesen.")
                         } actions: {
                             Button("Alle anzeigen") {
                                 filterMode = .all
