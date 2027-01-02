@@ -59,6 +59,7 @@ enum MatrixServiceError: LocalizedError {
     case roomNotFound
     case timelineNotReady
     case invalidMediaURL
+    case bridgeResolutionFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -66,6 +67,7 @@ enum MatrixServiceError: LocalizedError {
         case .roomNotFound: return "Der ausgewählte Chat wurde nicht gefunden."
         case .timelineNotReady: return "Der Chatverlauf wird noch geladen."
         case .invalidMediaURL: return "Ungültige Medien-URL."
+        case .bridgeResolutionFailed(let message): return message
         }
     }
 }
@@ -581,13 +583,9 @@ final class MatrixService {
         case .matrixID(let userID):
             try await inviteUserToActiveRoom(userID)
         case .phone(_, _, let normalizedPhone, _):
-            // Ensure WhatsApp ghost user exists via mautrix-whatsapp before inviting
-            try? await sendWhatsAppBotCommand("resolve-identifier \(normalizedPhone)")
-            try? await Task.sleep(for: .milliseconds(800))
-            guard let ghostID = recipient.whatsappGhostMXID else {
-                throw MatrixServiceError.roomNotFound
-            }
-            try await inviteUserToActiveRoom(ghostID)
+            // Resolve exact LID-based WhatsApp ghost MXID via mautrix-whatsapp before inviting
+            let ghostMXID = try await resolveWhatsAppGhostMXID(phone: normalizedPhone)
+            try await inviteUserToActiveRoom(ghostMXID)
         }
     }
 
@@ -605,58 +603,192 @@ final class MatrixService {
             )
 
         case .phone(_, _, let normalizedPhone, _):
-            if let ghostID = recipient.whatsappGhostMXID,
-               let existingID = await findExistingDirectRoom(withUserID: ghostID)
-            {
+            // Resolve LID-based ghost MXID first so we validate the phone number & detect existing DMs reliably
+            let ghostMXID = try await resolveWhatsAppGhostMXID(phone: normalizedPhone)
+            if let existingID = await findExistingDirectRoom(withUserID: ghostMXID) {
                 return existingID
             }
 
             try await sendWhatsAppBotCommand("start-chat \(normalizedPhone)")
 
-            // Give the bridge a moment to invite/open the portal room
-            if let ghostID = recipient.whatsappGhostMXID {
-                for _ in 0..<8 {
-                    try? await Task.sleep(for: .milliseconds(500))
-                    if let roomID = await findAndAcceptInvitedOrJoinedDirectRoom(withUserID: ghostID) {
-                        return roomID
-                    }
+            // Give the bridge a moment to invite/open the portal room and auto-accept the invite
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(500))
+                if let roomID = await findAndAcceptInvitedOrJoinedDirectRoom(withUserID: ghostMXID) {
+                    return roomID
                 }
             }
             return nil
         }
     }
 
-    /// Creates a group chat with the given recipients (WhatsApp phone numbers and/or Matrix IDs).
+    /// Creates a group chat with the given recipients.
+    /// When phone numbers are included, follows the `mautrix-whatsapp` `fnCreateGroup` flow:
+    /// 1. Resolve each phone number via `resolve-identifier` to its `@whatsapp_lid-...:eywa.chat` ghost MXID.
+    /// 2. Create a Matrix room inviting `@whatsappbot:eywa.chat` + all resolved ghosts/Matrix IDs.
+    /// 3. Grant `@whatsappbot:eywa.chat` power level 100 and wait for bot join.
+    /// 4. Send `!wa create-group` in the new room so the bridge creates & links the WhatsApp group (and enables E2EE).
     func createGroup(name: String, recipients: [ChatRecipient]) async throws -> String {
-        var invites: [String] = []
+        var matrixIDs: [String] = []
         var phoneNumbers: [String] = []
 
         for recipient in recipients {
             switch recipient {
             case .matrixID(let id):
-                invites.append(id)
+                matrixIDs.append(id)
             case .phone(_, _, let normalizedPhone, _):
                 phoneNumbers.append(normalizedPhone)
-                if let ghostID = recipient.whatsappGhostMXID {
-                    invites.append(ghostID)
+            }
+        }
+
+        // Pure Matrix group (no WhatsApp phone numbers)
+        if phoneNumbers.isEmpty {
+            return try await createRoom(
+                name: name,
+                topic: nil,
+                isDirect: false,
+                isEncrypted: true,
+                invites: matrixIDs
+            )
+        }
+
+        // 1. Resolve all phone numbers to exact LID-based ghost MXIDs
+        var resolvedGhostMXIDs: [String] = []
+        for phone in phoneNumbers {
+            let ghostMXID = try await resolveWhatsAppGhostMXID(phone: phone)
+            if !resolvedGhostMXIDs.contains(ghostMXID) {
+                resolvedGhostMXIDs.append(ghostMXID)
+            }
+        }
+
+        // 2. Create Matrix room inviting the bridge bot + resolved ghosts (+ any Matrix IDs).
+        // Created unencrypted initially so `!wa create-group` never hits a Megolm key race;
+        // `mautrix-whatsapp` automatically enables `m.room.encryption` (`encryption.default: true`).
+        let invites = [EywaGuardPolicy.whatsappBotUserID] + resolvedGhostMXIDs + matrixIDs
+        let newRoomID = try await createRoom(
+            name: name,
+            topic: nil,
+            isDirect: false,
+            isEncrypted: false,
+            invites: invites
+        )
+
+        // 3. Wait for room availability, grant bot PL 100, and wait briefly for bot join
+        var createdRoom: Room?
+        for _ in 0..<12 {
+            if let r = resolveRoom(roomID: newRoomID) {
+                createdRoom = r
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+
+        if let createdRoom {
+            try? await createdRoom.updatePowerLevelsForUsers(updates: [
+                UserPowerLevelUpdate(userId: EywaGuardPolicy.whatsappBotUserID, powerLevel: 100)
+            ])
+
+            // Wait for @whatsappbot:eywa.chat to join (typically < 1s)
+            for _ in 0..<12 {
+                if await isUserJoined(EywaGuardPolicy.whatsappBotUserID, in: createdRoom) {
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(350))
+            }
+
+            // 4. Trigger WhatsApp group creation & portal linking
+            let timeline = try await createdRoom.timeline()
+            _ = try await timeline.send(msg: messageEventContentFromMarkdown(md: "!wa create-group"))
+        }
+
+        return newRoomID
+    }
+
+    /// Sends `resolve-identifier <phone>` to `@whatsappbot:eywa.chat` and parses the returned
+    /// Ghost MXID (e.g. `@whatsapp_lid-123456789:eywa.chat`).
+    private func resolveWhatsAppGhostMXID(phone: String) async throws -> String {
+        guard let client else { throw MatrixServiceError.notSignedIn }
+        let botRoom = try await ensureWhatsAppBotRoom(client: client)
+        let timeline = try await botRoom.timeline()
+
+        final class Collector {
+            var items: [TimelineItem] = []
+        }
+        let collector = Collector()
+        let handle = await timeline.addListener(listener: TimelineListenerBridge { diffs in
+            Task { @MainActor in
+                Self.applyDiffs(diffs, to: &collector.items)
+            }
+        })
+        defer { handle.cancel() }
+
+        let sendTime = Date().addingTimeInterval(-2)
+        _ = try await timeline.send(msg: messageEventContentFromMarkdown(md: "resolve-identifier \(phone)"))
+
+        let botID = EywaGuardPolicy.whatsappBotUserID.lowercased()
+        for _ in 0..<24 {
+            try? await Task.sleep(for: .milliseconds(350))
+            for item in collector.items.reversed() {
+                guard let event = item.asEvent() else { continue }
+                guard event.sender.lowercased() == botID else { continue }
+                let eventDate = Date(timeIntervalSince1970: TimeInterval(event.timestamp) / 1000.0)
+                guard eventDate >= sendTime else { break }
+
+                let rawJSON = event.lazyProvider.latestJson() ?? ""
+                let bodyText = Self.extractPlainBody(from: event.content) ?? ""
+                let combined = "\(bodyText)\n\(rawJSON)"
+
+                if let mxid = Self.extractWhatsAppGhostMXID(from: combined) {
+                    return mxid
+                }
+
+                let lower = bodyText.lowercased()
+                if lower.contains("not on whatsapp")
+                    || lower.contains("didn't find")
+                    || lower.contains("not found")
+                    || lower.contains("failed")
+                    || lower.contains("invalid")
+                {
+                    throw MatrixServiceError.bridgeResolutionFailed(
+                        "Die Nummer \(phone) wurde bei WhatsApp nicht gefunden."
+                    )
                 }
             }
         }
 
-        if !phoneNumbers.isEmpty {
-            for phone in phoneNumbers {
-                try? await sendWhatsAppBotCommand("resolve-identifier \(phone)")
-            }
-            try? await Task.sleep(for: .milliseconds(800))
-        }
-
-        return try await createRoom(
-            name: name,
-            topic: nil,
-            isDirect: false,
-            isEncrypted: true,
-            invites: invites
+        throw MatrixServiceError.bridgeResolutionFailed(
+            "Die WhatsApp Bridge hat nicht rechtzeitig auf \(phone) geantwortet. Prüfe das Bridge-Log in den Einstellungen."
         )
+    }
+
+    private func isUserJoined(_ userID: String, in room: Room) async -> Bool {
+        let lower = userID.lowercased()
+        guard let iterator = try? await room.members() else { return false }
+        while let chunk = iterator.nextChunk(chunkSize: 50), !chunk.isEmpty {
+            if chunk.contains(where: { $0.userId.lowercased() == lower && $0.membership == .join }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private nonisolated static func extractWhatsAppGhostMXID(from text: String) -> String? {
+        let pattern = #"@whatsapp_[A-Za-z0-9._=\-]+:eywa\.chat"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return nil
+        }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, options: [], range: range),
+              let swiftRange = Range(match.range, in: text)
+        else { return nil }
+        return String(text[swiftRange])
+    }
+
+    private static func extractPlainBody(from content: TimelineItemContent) -> String? {
+        guard case .msgLike(let msgLike) = content,
+              case .message(let msg) = msgLike.kind
+        else { return nil }
+        return msg.body
     }
 
     private func sendWhatsAppBotCommand(_ command: String) async throws {
