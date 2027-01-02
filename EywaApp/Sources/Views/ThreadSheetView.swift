@@ -85,24 +85,27 @@ struct ThreadSheetView: View {
 
                 Divider()
 
-                HStack(spacing: 10) {
+                HStack(alignment: .bottom, spacing: 8) {
                     TextField("Im Thread antworten…", text: $draftText, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...4)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .frame(minHeight: 38)
+                        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
                         .onSubmit(send)
 
                     Button(action: send) {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.title2)
+                            .font(.system(size: 28))
                             .foregroundStyle(canSend ? EywaTheme.pink : .secondary.opacity(0.4))
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSend)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 10)
             }
             .navigationTitle("Thread")

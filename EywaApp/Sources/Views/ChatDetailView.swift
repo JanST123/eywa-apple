@@ -400,7 +400,7 @@ struct ChatDetailView: View {
             if voiceRecorder.isRecording {
                 voiceRecordingBar
             } else {
-                HStack(alignment: .bottom, spacing: 10) {
+                HStack(alignment: .bottom, spacing: 8) {
                     Menu {
                         Button {
                             showPhotosPicker = true
@@ -424,10 +424,13 @@ struct ChatDetailView: View {
                         }
                     } label: {
                         Image(systemName: "plus.circle.fill")
-                            .font(.title2)
+                            .font(.system(size: 26))
                             .foregroundStyle(EywaTheme.pink)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
                     }
                     .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Anhang, Sticker, GIF oder Umfrage hinzufügen")
 
@@ -435,8 +438,10 @@ struct ChatDetailView: View {
                         showStickerGIFPicker = true
                     } label: {
                         Image(systemName: "face.smiling")
-                            .font(.title2)
+                            .font(.system(size: 24))
                             .foregroundStyle(.secondary)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Sticker & GIFs")
@@ -444,9 +449,10 @@ struct ChatDetailView: View {
                     TextField("Nachricht schreiben…", text: $draftText, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...5)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .frame(minHeight: 38)
+                        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
                         .onSubmit {
                             sendCurrentMessage()
                         }
@@ -457,8 +463,10 @@ struct ChatDetailView: View {
                     if canSend || isEditing {
                         Button(action: sendCurrentMessage) {
                             Image(systemName: isEditing ? "checkmark.circle.fill" : "arrow.up.circle.fill")
-                                .font(.title2)
+                                .font(.system(size: 28))
                                 .foregroundStyle(canSend ? EywaTheme.pink : .secondary.opacity(0.4))
+                                .frame(width: 38, height: 38)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .disabled(!canSend)
@@ -468,27 +476,30 @@ struct ChatDetailView: View {
                             voiceRecorder.startRecording()
                         } label: {
                             Image(systemName: "mic.circle.fill")
-                                .font(.title2)
+                                .font(.system(size: 28))
                                 .foregroundStyle(EywaTheme.pink)
+                                .frame(width: 38, height: 38)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Sprachnachricht aufnehmen")
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 10)
             }
         }
     }
 
     private var voiceRecordingBar: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .center, spacing: 10) {
             Button(role: .destructive) {
                 voiceRecorder.cancelRecording()
             } label: {
                 Image(systemName: "trash.circle.fill")
-                    .font(.title2)
+                    .font(.system(size: 28))
                     .foregroundStyle(.secondary)
+                    .frame(width: 38, height: 38)
             }
             .buttonStyle(.plain)
             .help("Aufnahme abbrechen")
@@ -509,8 +520,8 @@ struct ChatDetailView: View {
                 .frame(height: 22)
                 Spacer()
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 38)
             .background(EywaTheme.pinkSoft, in: Capsule())
 
             Button {
@@ -519,13 +530,14 @@ struct ChatDetailView: View {
                 }
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
-                    .font(.title2)
+                    .font(.system(size: 28))
                     .foregroundStyle(EywaTheme.pink)
+                    .frame(width: 38, height: 38)
             }
             .buttonStyle(.plain)
             .help("Sprachnachricht senden")
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
 
