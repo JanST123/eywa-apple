@@ -17,6 +17,7 @@ struct MessageBubbleView: View {
     let onOpenFullscreen: (MediaPresentationItem) -> Void
     let onRequestMedia: (MediaDescriptor) -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showShieldPopover = false
 
     private static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
@@ -105,22 +106,22 @@ struct MessageBubbleView: View {
             if let reply = event.replyTo {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(event.isOwn ? Color.white.opacity(0.75) : EywaTheme.pink)
+                        .fill(EywaTheme.pink)
                         .frame(width: 3)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(reply.senderName)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(event.isOwn ? .white.opacity(0.9) : EywaTheme.pink)
+                            .foregroundStyle(EywaTheme.pink)
                         Text(reply.body)
                             .font(.caption)
-                            .foregroundStyle(event.isOwn ? .white.opacity(0.8) : .secondary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .background(
-                    (event.isOwn ? Color.black.opacity(0.15) : Color.primary.opacity(0.06)),
+                    Color.primary.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
             }
@@ -158,11 +159,24 @@ struct MessageBubbleView: View {
                     sendStateView
                 }
             }
+            .padding(.horizontal, isMediaOnly ? 4 : 0)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, isMediaOnly ? 6 : 12)
-        .padding(.vertical, isMediaOnly ? 6 : 8)
-        .background(bubbleBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, isMediaOnly ? 0 : 12)
+        .padding(.vertical, isMediaOnly ? 0 : 8)
+        .background {
+            if !isMediaOnly {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(bubbleBackground)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(
+                                event.isOwn ? EywaTheme.ownBubbleBorder(for: colorScheme) : Color.clear,
+                                lineWidth: 1
+                            )
+                    )
+            }
+        }
     }
 
     private var isMediaOnly: Bool {
@@ -175,11 +189,11 @@ struct MessageBubbleView: View {
     }
 
     private var bubbleBackground: Color {
-        if case .sticker = event.content {
+        if isMediaOnly {
             return .clear
         }
         if event.isOwn {
-            return EywaTheme.pink
+            return EywaTheme.ownBubbleFill(for: colorScheme)
         }
         #if os(macOS)
         return Color(nsColor: .controlBackgroundColor)
@@ -189,11 +203,11 @@ struct MessageBubbleView: View {
     }
 
     private var primaryTextColor: Color {
-        event.isOwn ? .white : .primary
+        .primary
     }
 
     private var metaColor: Color {
-        event.isOwn ? .white.opacity(0.75) : .secondary
+        .secondary
     }
 
     @ViewBuilder
@@ -280,7 +294,7 @@ struct MessageBubbleView: View {
             HStack(spacing: 10) {
                 Image(systemName: "doc.fill")
                     .font(.title2)
-                    .foregroundStyle(event.isOwn ? .white : EywaTheme.pink)
+                    .foregroundStyle(EywaTheme.pink)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(descriptor.filename ?? descriptor.body)
                         .font(.subheadline.weight(.medium))
@@ -341,7 +355,7 @@ struct MessageBubbleView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "chart.bar.fill")
-                    .foregroundStyle(event.isOwn ? .white : EywaTheme.pink)
+                    .foregroundStyle(EywaTheme.pink)
                 Text(poll.question)
                     .font(.headline)
                     .foregroundStyle(primaryTextColor)
@@ -357,7 +371,7 @@ struct MessageBubbleView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Image(systemName: option.isOwnVote ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(event.isOwn ? .white : EywaTheme.pink)
+                                .foregroundStyle(EywaTheme.pink)
                             Text(option.text)
                                 .font(.subheadline)
                                 .foregroundStyle(primaryTextColor)
@@ -372,9 +386,9 @@ struct MessageBubbleView: View {
                             GeometryReader { geo in
                                 ZStack(alignment: .leading) {
                                     Capsule()
-                                        .fill(event.isOwn ? Color.white.opacity(0.22) : Color.primary.opacity(0.08))
+                                        .fill(Color.primary.opacity(0.08))
                                     Capsule()
-                                        .fill(event.isOwn ? Color.white.opacity(0.85) : EywaTheme.pink)
+                                        .fill(EywaTheme.pink)
                                         .frame(width: max(4, geo.size.width * fraction))
                                 }
                             }
@@ -383,7 +397,7 @@ struct MessageBubbleView: View {
                     }
                     .padding(8)
                     .background(
-                        event.isOwn ? Color.black.opacity(0.14) : Color.primary.opacity(0.04),
+                        Color.primary.opacity(0.04),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
                 }
@@ -438,8 +452,8 @@ struct MessageBubbleView: View {
                 else { continue }
                 let attrRange = attrStart..<attrEnd
                 attributed[attrRange].font = .body.weight(.semibold)
-                attributed[attrRange].foregroundColor = event.isOwn ? .white : EywaTheme.pink
-                attributed[attrRange].backgroundColor = event.isOwn ? Color.black.opacity(0.22) : EywaTheme.pinkSoft
+                attributed[attrRange].foregroundColor = EywaTheme.pink
+                attributed[attrRange].backgroundColor = EywaTheme.pinkSoft
             }
         }
 

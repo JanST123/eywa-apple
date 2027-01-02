@@ -9,6 +9,19 @@ enum EywaTheme {
     static let ink = Color(red: 14.0 / 255.0, green: 14.0 / 255.0, blue: 17.0 / 255.0)
     /// Soft pink tint for pills, mentions, and highlights.
     static let pinkSoft = pink.opacity(0.16)
+
+    /// Readable, softened blush-pink bubble fill for own messages (adapts to Light & Dark Mode).
+    static func ownBubbleFill(for colorScheme: ColorScheme) -> Color {
+        if colorScheme == .dark {
+            return Color(red: 0.30, green: 0.11, blue: 0.21)
+        } else {
+            return Color(red: 1.0, green: 0.90, blue: 0.95)
+        }
+    }
+
+    static func ownBubbleBorder(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? pink.opacity(0.32) : pink.opacity(0.22)
+    }
 }
 
 /// Native SwiftUI vector rendering of the Eywa! neo-brutalist speech bubble logo.

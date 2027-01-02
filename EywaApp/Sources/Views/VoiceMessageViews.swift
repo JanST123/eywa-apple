@@ -48,7 +48,7 @@ struct VoiceMessageBubbleView: View {
                 } label: {
                     ZStack {
                         Circle()
-                            .fill(isOwn ? Color.white.opacity(0.22) : EywaTheme.pinkSoft)
+                            .fill(EywaTheme.pinkSoft)
                             .frame(width: 34, height: 34)
                         if isLoading && fileURL == nil {
                             ProgressView()
@@ -56,7 +56,7 @@ struct VoiceMessageBubbleView: View {
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                                 .font(.subheadline.bold())
-                                .foregroundStyle(isOwn ? .white : EywaTheme.pink)
+                                .foregroundStyle(EywaTheme.pink)
                         }
                     }
                 }
@@ -85,12 +85,12 @@ struct VoiceMessageBubbleView: View {
                     HStack {
                         Text(displayTime)
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(isOwn ? .white.opacity(0.8) : .secondary)
+                            .foregroundStyle(.secondary)
                         Spacer()
                         if descriptor.isVoice {
                             Image(systemName: "mic.fill")
                                 .font(.caption2)
-                                .foregroundStyle(isOwn ? .white.opacity(0.7) : .secondary)
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -109,11 +109,7 @@ struct VoiceMessageBubbleView: View {
     }
 
     private func barColor(isPlayed: Bool) -> Color {
-        if isOwn {
-            return isPlayed ? .white : .white.opacity(0.45)
-        } else {
-            return isPlayed ? EywaTheme.pink : Color.primary.opacity(0.22)
-        }
+        isPlayed ? EywaTheme.pink : Color.primary.opacity(0.22)
     }
 
     private static func formatSeconds(_ seconds: Double) -> String {
