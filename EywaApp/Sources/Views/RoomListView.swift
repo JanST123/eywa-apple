@@ -13,17 +13,64 @@ struct RoomListView: View {
     let onOpenSettings: () -> Void
     let onLoadAvatar: (String) -> Void
 
-    @State private var showUnreadOnly = false
+    private enum RoomFilterMode: String, CaseIterable, Identifiable {
+        case all
+        case unreadOnly
 
-    private var filteredRooms: [RoomSummaryItem] {
-        rooms.filter { room in
-            if showUnreadOnly && !room.hasUnread {
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .all: "Alle anzeigen"
+            case .unreadOnly: "Nur ungelesene anzeigen"
+            }
+        }
+    }
+
+    private enum RoomSortOrder: String, CaseIterable, Identifiable {
+        case activity
+        case alphabetical
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .activity: "Nach Aktivität"
+            case .alphabetical: "Alphabetisch"
+            }
+        }
+    }
+
+    @State private var filterMode: RoomFilterMode = .all
+    @AppStorage("eywa.roomSortOrder") private var sortOrder: RoomSortOrder = .activity
+    @State private var showFilterPopover = false
+
+    private var isFilterOrSortActive: Bool {
+        filterMode != .all || sortOrder != .activity
+    }
+
+    private var displayedRooms: [RoomSummaryItem] {
+        let filtered = rooms.filter { room in
+            if filterMode == .unreadOnly && !room.hasUnread {
                 return false
             }
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !query.isEmpty else { return true }
             return room.name.localizedCaseInsensitiveContains(query)
                 || (room.lastMessagePreview?.localizedCaseInsensitiveContains(query) ?? false)
+        }
+
+        switch sortOrder {
+        case .activity:
+            return filtered
+        case .alphabetical:
+            return filtered.sorted { lhs, rhs in
+                let comparison = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+                if comparison != .orderedSame {
+                    return comparison == .orderedAscending
+                }
+                return lhs.id < rhs.id
+            }
         }
     }
 
@@ -48,19 +95,37 @@ struct RoomListView: View {
             }
 
             Section {
-                if filteredRooms.isEmpty {
-                    ContentUnavailableView(
-                        searchText.isEmpty ? "Keine Chats" : "Keine Treffer",
-                        systemImage: searchText.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass",
-                        description: Text(
-                            searchText.isEmpty
-                                ? "Deine Chats erscheinen hier, sobald die Synchronisation abgeschlossen ist."
-                                : "Kein Chat passt zu „\(searchText)“."
+                if displayedRooms.isEmpty {
+                    if !searchText.isEmpty {
+                        ContentUnavailableView(
+                            "Keine Treffer",
+                            systemImage: "magnifyingglass",
+                            description: Text("Kein Chat passt zu „\(searchText)“.")
                         )
-                    )
-                    .listRowSeparator(.hidden)
+                        .listRowSeparator(.hidden)
+                    } else if filterMode == .unreadOnly {
+                        ContentUnavailableView {
+                            Label("Keine ungelesenen Chats", systemImage: "checkmark.circle")
+                        } description: {
+                            Text("Alle deine Chats sind gelesen.")
+                        } actions: {
+                            Button("Alle anzeigen") {
+                                filterMode = .all
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(EywaTheme.pink)
+                        }
+                        .listRowSeparator(.hidden)
+                    } else {
+                        ContentUnavailableView(
+                            "Keine Chats",
+                            systemImage: "bubble.left.and.bubble.right",
+                            description: Text("Deine Chats erscheinen hier, sobald die Synchronisation abgeschlossen ist.")
+                        )
+                        .listRowSeparator(.hidden)
+                    }
                 } else {
-                    ForEach(filteredRooms) { room in
+                    ForEach(displayedRooms) { room in
                         RoomRow(
                             room: room,
                             avatarData: room.avatarURL.flatMap { avatars[$0] }
@@ -75,7 +140,7 @@ struct RoomListView: View {
                 }
             } header: {
                 HStack {
-                    Text("Chats")
+                    Text(filterMode == .unreadOnly ? "Ungelesene Chats" : "Chats")
                     Spacer()
                     if let syncStatusText {
                         Text(syncStatusText)
@@ -97,11 +162,18 @@ struct RoomListView: View {
                 .help("Neuer Chat")
 
                 Button {
-                    showUnreadOnly.toggle()
+                    showFilterPopover.toggle()
                 } label: {
-                    Image(systemName: showUnreadOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    Image(systemName: isFilterOrSortActive
+                          ? "line.3.horizontal.decrease.circle.fill"
+                          : "line.3.horizontal.decrease.circle")
                 }
-                .help(showUnreadOnly ? "Alle Chats anzeigen" : "Nur ungelesene Chats")
+                .tint(isFilterOrSortActive ? EywaTheme.pink : nil)
+                .help("Filtern & Sortieren")
+                .popover(isPresented: $showFilterPopover, arrowEdge: .top) {
+                    filterAndSortPopover
+                        .presentationCompactAdaptation(.popover)
+                }
 
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape")
@@ -109,6 +181,76 @@ struct RoomListView: View {
                 .help("Einstellungen")
             }
         }
+    }
+
+    private var filterAndSortPopover: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Anzeige")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+
+                ForEach(RoomFilterMode.allCases) { mode in
+                    popoverOptionRow(
+                        title: mode.title,
+                        isSelected: filterMode == mode
+                    ) {
+                        filterMode = mode
+                    }
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Sortierung")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+
+                ForEach(RoomSortOrder.allCases) { order in
+                    popoverOptionRow(
+                        title: order.title,
+                        isSelected: sortOrder == order
+                    ) {
+                        sortOrder = order
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(minWidth: 230)
+    }
+
+    private func popoverOptionRow(
+        title: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(EywaTheme.pink)
+                    .opacity(isSelected ? 1 : 0)
+                    .frame(width: 14)
+
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+
+                Spacer(minLength: 8)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                isSelected ? EywaTheme.pink.opacity(0.12) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
